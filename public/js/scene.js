@@ -13,9 +13,14 @@ export const SHAPES = {
   cone: { radius: 0.6, height: 1.5 },
   pyramid: { size: 1, height: 1 },
   octahedron: { radius: 1 },
+  terrain: { size: 8, height: 3, roughness: 0.5, seed: 1 },
+  mesh: { size: 2 },
 };
 
-export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings'];
+export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude'];
+
+// How many meshes a scene can draw at once (each is a 3D texture, iVolume0..3; WebGL 2 only).
+export const MAX_MESHES = 4;
 
 const MATERIAL = { color: '#c0c0c0', color2: '#404040', pattern: 'solid', scale: 1, reflect: 0, shine: 32, glow: 0, bump: 0 };
 
@@ -132,12 +137,15 @@ export function normalize(input) {
     const shape = SHAPES[o.shape];
     const params = {};
     for (const [key, def] of Object.entries(shape)) {
-      params[key] = Array.isArray(def) ? vec3(o[key], def, 100).map((v) => Math.max(0.001, v)) : number(o[key], def, key === 'round' ? 0 : 0.001, 100);
+      const low = key === 'round' || key === 'seed' ? 0 : 0.001;
+      const high = key === 'roughness' ? 0.9 : key === 'seed' ? 1000 : 100;
+      params[key] = Array.isArray(def) ? vec3(o[key], def, 100).map((v) => Math.max(0.001, v)) : number(o[key], def, low, high);
     }
     scene.objects.push({
       name: typeof o.name === 'string' ? o.name.slice(0, 60) : '',
       shape: o.shape,
       params,
+      mesh: o.shape === 'mesh' && typeof o.mesh === 'string' ? o.mesh.slice(0, 120) : '',
       position: vec3(o.position, [0, 1, 0]),
       rotation: vec3(o.rotation, [0, 0, 0], 3600),
       scale: number(o.scale, 1, 0.001, 100),
@@ -196,11 +204,13 @@ function distance(o) {
     cone: () => 'sdCone(q, ' + num(p.height / 2) + ', ' + num(p.radius) + ')',
     pyramid: () => 'sdPyramid(q / ' + num(p.size) + ', ' + num(p.height / p.size) + ') * ' + num(p.size),
     octahedron: () => 'sdOctahedron(q, ' + num(p.radius) + ')',
+    terrain: () => 'sdTerrain(q, ' + [p.size, p.height, p.roughness, p.seed].map(num).join(', ') + ')',
+    mesh: () => (o.volume >= 0 ? 'sdMesh(iVolume' + o.volume + ', q / ' + num(p.size / 2) + ') * ' + num(p.size / 2) : 'sdBox(q, ' + v3([p.size / 2, p.size / 2, p.size / 2]) + ', 0.0)'),
   }[o.shape]();
   return o.scale === 1 ? call : '(' + call + ') * ' + num(o.scale);
 }
 
-function pattern(m) {
+function pattern(m, height) {
   const s = num(m.scale);
   const c1 = rgb(m.color);
   const c2 = rgb(m.color2);
@@ -212,13 +222,14 @@ function pattern(m) {
     case 'marble': return mix('pow(0.5 + 0.5 * sin(q.x * ' + s + ' * 3.0 + fbm(q * ' + s + ') * 6.0), 0.7)');
     case 'clouds': return mix('smoothstep(0.3, 0.7, fbm(q * ' + s + '))');
     case 'noise': return mix('noise(q * ' + s + ' * 4.0)');
+    case 'altitude': return 'altitude(q.y / ' + num(height) + ', n.y, ' + c1 + ', ' + c2 + ', q * ' + s + ')';
     case 'rings': return mix('step(0.5, fract(length(q.xz) * ' + s + ' * 4.0 + fbm(q * ' + s + ') * 0.6))');
     default: return c1;
   }
 }
 
-function materialBranch(m, q) {
-  const lines = ['vec3 q = ' + q + ';', 'col = ' + pattern(m) + ';', 'props = vec4(' + [m.reflect, m.shine, m.glow, 1].map(num).join(', ') + ');'];
+function materialBranch(m, q, height = 2) {
+  const lines = ['vec3 q = ' + q + ';', 'col = ' + pattern(m, height) + ';', 'props = vec4(' + [m.reflect, m.shine, m.glow, 1].map(num).join(', ') + ');'];
   if (m.bump > 0) lines.push('n = normalize(n + ' + num(m.bump * 0.6) + ' * bumpAt(q * ' + num(m.scale * 4) + '));');
   return lines.join('\n    ');
 }
@@ -305,6 +316,38 @@ float sdOctahedron(vec3 p, float s) {
   p = abs(p);
   return (p.x + p.y + p.z - s) * 0.57735027;
 }
+
+// Mountains: ridged noise over a square of half-width size, falling to the plain at the edges.
+float terrainHeight(vec2 xz, float rough, float seed) {
+  vec3 q = vec3(xz * 1.4 + seed * 7.13, seed * 1.7);
+  float v = 0.0;
+  float a = 0.5;
+  float total = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float r = 1.0 - abs(noise(q) * 2.0 - 1.0);
+    v += a * r * r;
+    total += a;
+    q = q * 2.03 + vec3(3.1, 1.7, 5.3);
+    a *= rough;
+  }
+  float edge = 1.0 - smoothstep(0.45, 1.0, length(xz));
+  return v / total * edge;
+}
+
+float sdTerrain(vec3 p, float size, float height, float rough, float seed) {
+  float box = sdBox(p - vec3(0.0, height * 0.5, 0.0), vec3(size, height * 0.5 + 0.02, size), 0.0);
+  if (box > 0.2) return box;
+  float h = height * terrainHeight(p.xz / size, rough, seed);
+  return max(box, (p.y - h) * 0.3);
+}
+
+// Colour by height and slope: color2 low, color on steep or high ground, snow on high flat ground.
+vec3 altitude(float h, float up, vec3 rock, vec3 low, vec3 q) {
+  float n = noise(q * 3.0) * 0.15;
+  vec3 c = mix(low, rock, clamp(smoothstep(0.3, 0.6, h + n) * 0.6 + smoothstep(0.8, 0.5, up) * 0.7, 0.0, 1.0));
+  float snow = smoothstep(0.55, 0.65, h + n) * smoothstep(0.5, 0.75, up);
+  return mix(c, vec3(1.0), clamp(snow, 0.0, 1.0));
+}
 `;
 
 // The vertex shader every scene uses: a quad over the canvas.
@@ -314,6 +357,33 @@ void main() {
   gl_Position = vec4(position, 0.0, 1.0);
 }
 `;
+
+// Meshes are 3D textures, which only GLSL ES 3.00 (WebGL 2) samples: the same shaders, said in that version.
+const SCENE_VERTEX_3 = `#version 300 es
+precision mediump float;
+in vec2 position;
+void main() {
+  gl_Position = vec4(position, 0.0, 1.0);
+}
+`;
+const SD_MESH = `
+// A baked mesh: distances in a 3D texture over [-1, 1]³. Outside that box, step to the box (the mesh is inside it,
+// so that never overshoots); textureLod because a ray-march loop has no screen derivatives to pick a level from.
+float sdMesh(highp sampler3D v, vec3 p) {
+  vec3 q = clamp(p, -0.97, 0.97);
+  float outside = length(p - q);
+  return outside > 0.0 ? outside + 0.02 : textureLod(v, q * 0.5 + 0.5, 0.0).r;
+}
+`;
+
+function toGLSL3({ fragment, pick }, volumes) {
+  const declare = volumes.sort().map((i) => 'uniform highp sampler3D iVolume' + i + ';').join('\n');
+  const convert = (src) => '#version 300 es\n' + src
+    .replace('precision highp float;\n', 'precision highp float;\nout vec4 fragColor;\n' + declare + '\n')
+    .replace('\nfloat sdOctahedron', SD_MESH + '\nfloat sdOctahedron')
+    .replace(/gl_FragColor/g, 'fragColor');
+  return { vertex: SCENE_VERTEX_3, fragment: convert(fragment), pick: convert(pick) };
+}
 
 // The scene as a fragment shader.
 const LOOK = `  vec3 col = render(ro, rd);
@@ -346,9 +416,21 @@ export function cameraRay(scene, orbit, uv) {
   return { ro, rd };
 }
 
-export function compile(input) {
+// options.meshes: the mesh names the app has baked into volumes, in slot order (iVolume0, 1, …); options.gl2: false
+// when the device has no WebGL 2 (meshes are then drawn as boxes).
+export function compile(input, options = {}) {
   const { scene, problems } = normalize(input);
   const { camera, sky, sun, haze, ground, water, objects, quality } = scene;
+  const meshes = options.gl2 === false ? [] : options.meshes || [];
+  for (const o of objects) {
+    if (o.shape !== 'mesh') continue;
+    o.volume = meshes.indexOf(o.mesh);
+    if (o.volume >= MAX_MESHES) o.volume = -1;
+    if (o.volume < 0) {
+      problems.push((o.name || 'A mesh') + ': ' + (options.gl2 === false ? 'meshes need WebGL 2, which this device lacks' : o.mesh ? 'no object "' + o.mesh + '" in the bank' : 'choose an object from the bank') + ' (drawn as a box).');
+    }
+  }
+  const volumes = [...new Set(objects.filter((o) => o.volume >= 0).map((o) => o.volume))];
   const az = (sun.azimuth * Math.PI) / 180;
   const el = (sun.elevation * Math.PI) / 180;
   const sunDir = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
@@ -357,7 +439,7 @@ export function compile(input) {
   const map = objects.length
     ? objects.map((o, i) => '  { vec3 q = ' + local(o) + ';\n    float d = ' + distance(o) + ';\n    if (d < best.x) best = vec2(d, ' + num(i) + '); }').join('\n')
     : '';
-  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o)) + '\n  }').join('\n');
+  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o), o.shape === 'terrain' ? o.params.height : 2) + '\n  }').join('\n');
 
   const fragment = `// Made from a scene (the Scene tab). Building the scene again replaces this text.
 // Drag the picture to look around, scroll to move closer, double-click to put the camera back.
@@ -404,7 +486,8 @@ ${map}
 }
 
 vec3 normalAt(vec3 p) {
-  vec2 e = vec2(0.0005, -0.0005);
+  // Wide enough for baked meshes: GPUs blend 3D texture texels in coarse steps, so a tiny step reads noise.
+  vec2 e = vec2(${objects.some((o) => o.shape === 'mesh') ? '0.03, -0.03' : '0.0005, -0.0005'});
   return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
 }
 
@@ -514,11 +597,12 @@ MAIN_HERE`;
   vec3 up = cross(rt, fw);
   vec3 rd = normalize(uv.x * rt + uv.y * up + ${num(1 / Math.tan((camera.fov * Math.PI) / 360))} * fw);
 `;
-  return {
+  let out = {
     vertex: SCENE_VERTEX,
     fragment: fragment.replace('MAIN_HERE', head + LOOK),
     pick: fragment.replace('MAIN_HERE', head + PICK),
-    problems,
-    scene,
   };
+  if (volumes.length) out = toGLSL3(out, volumes);
+  return { ...out, problems, scene };
+
 }

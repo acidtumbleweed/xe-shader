@@ -13,6 +13,7 @@ import { compile } from './scene.js';
 import { SCENE_PRESETS } from './scene-presets.js';
 import { setupRender } from './render-still.js';
 import { setupSceneEditor } from './scene-editor.js';
+import { Meshes } from './meshes.js';
 
 const LIVE_DELAY = 600;
 
@@ -121,7 +122,10 @@ scenePresets.append(el('option', { value: '' }, 'Scenes…'));
 SCENE_PRESETS.forEach((p, i) => scenePresets.append(el('option', { value: String(i) }, p.name)));
 sceneText.value = store.get('xe-shader.scene', '') || JSON.stringify(SCENE_PRESETS[0].scene, null, 2);
 
-function buildScene() {
+const meshes = new Meshes(renderer);
+let building = 0;
+
+async function buildScene() {
   let data;
   try {
     data = JSON.parse(sceneText.value);
@@ -129,7 +133,15 @@ function buildScene() {
     sceneProblems.textContent = 'The scene is not valid JSON: ' + err.message;
     return;
   }
-  const result = compile(data);
+  const mine = ++building;
+  let names = [];
+  try {
+    names = renderer.ok ? await meshes.prepare(data) : [];
+  } catch (err) {
+    sceneProblems.textContent = 'A mesh could not be prepared: ' + err.message;
+  }
+  if (mine !== building) return;   // a newer build started meanwhile
+  const result = compile(data, { meshes: names, gl2: renderer.ok && renderer.gl2 });
   scenePick = { fragment: result.fragment, pick: result.pick };
   const ok = editors.set({ vertex: result.vertex, fragment: result.fragment });
   sceneProblems.textContent = [...result.problems, ok ? '' : 'The shader did not compile: see the Shaders tab.'].filter(Boolean).join('\n');
@@ -147,8 +159,9 @@ function rebuildSoon() {
     buildScene();
   }, wait);
 }
-const sceneEditor = setupSceneEditor({ root: $('#scene-editor'), text: sceneText, renderer, rebuild: rebuildSoon });
+const sceneEditor = setupSceneEditor({ root: $('#scene-editor'), text: sceneText, renderer, rebuild: rebuildSoon, meshNames: () => meshes.names() });
 sceneEditor.load();
+meshes.refresh().then(() => sceneEditor.load());
 sceneText.addEventListener('change', () => sceneEditor.load());
 $('#scene-build').addEventListener('click', buildScene);
 scenePresets.addEventListener('change', () => {

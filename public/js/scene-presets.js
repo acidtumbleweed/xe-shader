@@ -54,4 +54,21 @@ export const SCENE_PRESETS = [
       quality: { steps: 120, bounces: 2, shadows: true, distance: 150 },
     },
   },
+  {
+    name: 'Mountain lake',
+    scene: {
+      camera: { position: [0, 2.2, 12], target: [0, 2, 0], fov: 55 },
+      sky: { top: '#3a6ab8', horizon: '#d8e4f0', glow: '#fff4dc', clouds: { amount: 0.45, scale: 0.9, color: '#ffffff', shade: '#8a98b0' } },
+      sun: { azimuth: 150, elevation: 24, color: '#fff2dc', size: 1, strength: 1.5 },
+      haze: { density: 0.005, color: '#b8c8dc' },
+      ground: { enabled: true, height: -0.3, material: { color: '#5a6a4a', color2: '#3a4a30', pattern: 'noise', scale: 0.4 } },
+      water: { enabled: true, height: 0, color: '#1e3a4a', reflect: 0.6, waves: 0.15, speed: 0.6 },
+      quality: { steps: 220, bounces: 2, shadows: true, distance: 120 },
+      objects: [
+        { name: 'Peaks', shape: 'terrain', size: 14, height: 6, roughness: 0.48, seed: 3, position: [0, -0.4, -14], material: { pattern: 'altitude', color: '#6e6258', color2: '#3e6a32', scale: 1 } },
+        { name: 'Hill', shape: 'terrain', size: 6, height: 2.2, roughness: 0.45, seed: 9, position: [-7, -0.3, -3], material: { pattern: 'altitude', color: '#6a5e50', color2: '#4a7a3a', scale: 1 } },
+        { name: 'Marker', shape: 'octahedron', radius: 0.6, position: [3, 1.4, 2], spin: 30, material: { color: '#ffd040', reflect: 0.4, shine: 96 } },
+      ],
+    },
+  },
 ];

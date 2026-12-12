@@ -22,7 +22,8 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   `attribute vec2 blade` for the grass field); `attribute vec3 model` + `uniform mat4 transform` = the spinning object.
 - Uniforms: `time`, `resolution`, and the Shadertoy names `iTime`, `iTimeDelta`, `iFrame`, `iResolution`, `iMouse`
   (drag on the picture), `iOrbit` (vec3: yaw, pitch, zoom; drag turns it, the wheel zooms, double-click resets),
-  `iSelected` (float: the scene editor's chosen object + 1, 0 = none), `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`),
+  `iSelected` (float: the scene editor's chosen object + 1, 0 = none), `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`), `iVolume0`–`iVolume3`
+  (sampler3D, WebGL 2 only: a scene's meshes as signed distances over [-1, 1]³; shaders using them are GLSL ES 3.00),
   `iChannel0`–`iChannel3` (the Textures tab). A Shadertoy shader works when it declares those
   and ends with `void main() { mainImage(gl_FragColor, gl_FragCoord.xy); }`.
 - **Scene** (the first tab) is a scene editor: an outline (World + the objects; Add, Duplicate, Remove) and the
@@ -34,8 +35,9 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   {azimuth, elevation, color, size, strength}, `haze` {density, color}, `ground` {enabled, height, material},
   `water` {enabled, height, color, reflect, waves, speed}, `quality` {steps, bounces, shadows, distance} and up to 24
   `objects`: shape `sphere` (radius), `box` (size, round), `torus` (radius, thickness), `cylinder`/`cone` (radius,
-  height), `pyramid` (size, height), `octahedron` (radius), with position, rotation (degrees), scale, spin (degrees a
-  second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings),
+  height), `pyramid` (size, height), `octahedron` (radius), `terrain` (size, height, roughness, seed: ridged mountains), `mesh` (size, `mesh` = a bank
+  object's name, baked into a 48³ distance volume; WebGL 2, at most 4 per scene, a box otherwise), with position, rotation (degrees), scale, spin (degrees a
+  second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope)),
   scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
 - **Render** (toolbar) draws the running shader as a still: pick a size (the stage, 720p up to 4K, a square) and a
   quality (1 to 256 samples a pixel). It builds up on the stage tile by tile, time and camera frozen, the samples
@@ -54,6 +56,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 | `pages/index.html`, `pages/tool.html`, `components/` | The main window and a generator window (phpxe → `build/`) |
 | `public/app.css` | All the styling (one dark theme) |
 | `public/js/main.js` | The main window: wires the renderer, editors, textures, bank, chat and sheets |
+| `public/js/mesh-sdf.js`, `meshes.js` | Bakes OBJ triangles into a signed distance volume; loads the bank objects a scene uses into iVolume0–3 |
 | `public/js/renderer.js` | WebGL: the program, geometry (quad, grass, object), uniforms, channels, the frame loop |
 | `public/js/scene.js`, `scene-presets.js` | Scene JSON → checked scene → ray-marching GLSL (+ a picking shader); the preset scenes |
 | `public/js/scene-editor.js` | The outline and inspector over the scene JSON; picking and dragging on the stage |

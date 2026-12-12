@@ -175,5 +175,76 @@ for (let j = 0; j < divisions; j++) {
 }
 }
 return { vertices, faces };`
+  },
+  {
+    name: 'Torus knot',
+    script: `// Torus knot: a tube that winds p times around the axis and q times through the hole.
+const p = 2, q = 3;
+const radius = 0.32, tube = 0.09;
+const steps = 160, sides = 12;
+const at = (t) => {
+  const r = radius * (2 + Math.cos(q * t)) / 3;
+  return [r * Math.cos(p * t), radius * Math.sin(q * t) / 3 * 2, r * Math.sin(p * t)];
+};
+const vertices = [];
+const faces = [];
+for (let i = 0; i < steps; i++) {
+  const t = 2 * Math.PI * i / steps;
+  const a = at(t), b = at(t + 0.01);
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const dl = Math.hypot(...d);
+  const T = d.map((v) => v / dl);
+  // a side vector: T crossed with up, then the third
+  let N = [T[2], 0, -T[0]];
+  const nl = Math.hypot(...N) || 1;
+  N = N.map((v) => v / nl);
+  const B = [T[1] * N[2] - T[2] * N[1], T[2] * N[0] - T[0] * N[2], T[0] * N[1] - T[1] * N[0]];
+  for (let j = 0; j < sides; j++) {
+    const u = 2 * Math.PI * j / sides;
+    const c = Math.cos(u) * tube, s = Math.sin(u) * tube;
+    vertices.push([a[0] + N[0] * c + B[0] * s, a[1] + N[1] * c + B[1] * s, a[2] + N[2] * c + B[2] * s]);
   }
+}
+for (let i = 0; i < steps; i++) {
+  for (let j = 0; j < sides; j++) {
+    const a = i * sides + j + 1;
+    const b = ((i + 1) % steps) * sides + j + 1;
+    const c = ((i + 1) % steps) * sides + (j + 1) % sides + 1;
+    const d = i * sides + (j + 1) % sides + 1;
+    faces.push([a, b, c], [a, c, d]);
+  }
+}
+return { vertices, faces };`
+  },
+  {
+    name: 'Rock',
+    script: `// Rock: a sphere pushed in and out by a few random bumps.
+const rings = 20, segments = 28;
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const bumps = Array.from({ length: 9 }, () => {
+  const z = rand() * 2 - 1, a = rand() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+  return [r * Math.cos(a), z, r * Math.sin(a), (rand() - 0.4) * 0.35];
+});
+const vertices = [];
+const faces = [];
+for (let r = 0; r <= rings; r++) {
+  const phi = Math.PI * r / rings;
+  for (let s = 0; s <= segments; s++) {
+    const theta = 2 * Math.PI * s / segments;
+    const d = [Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)];
+    let k = 0.5;
+    for (const [x, y, z, w] of bumps) k += w * Math.max(0, d[0] * x + d[1] * y + d[2] * z) ** 3;
+    vertices.push([d[0] * k, d[1] * k * 0.8, d[2] * k]);
+  }
+}
+for (let r = 0; r < rings; r++) {
+  for (let s = 0; s < segments; s++) {
+    const a = r * (segments + 1) + s + 1;
+    const b = a + segments + 1;
+    faces.push([a, b, a + 1], [a + 1, b, b + 1]);
+  }
+}
+return { vertices, faces };`
+  },
 ];

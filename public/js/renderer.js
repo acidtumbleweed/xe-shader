@@ -7,6 +7,7 @@ import { Resolution } from './resolution.js';
 import { Still } from './still.js';
 
 const CHANNELS = 4;
+const VOLUMES = 4;   // 3D textures after the channels: texture units CHANNELS..CHANNELS+3
 const TEXTURE_MAX_SIDE = 2048;
 
 // The grass field: one blade per cell, CELLS_X × CELLS_Y. Each blade is a triangle (two base corners, one tip);
@@ -51,7 +52,11 @@ export class Renderer {
     this.onStats = onStats || (() => {});
     // alpha: false = an opaque canvas, cheaper to put on screen; no multisampling, which multiplies the cost of every
     // pixel and isn't needed for full-screen shaders.
-    this.gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: true, premultipliedAlpha: false, powerPreference: 'high-performance' });
+    // WebGL 2 when there is one (meshes in scenes need its 3D textures); it runs GLSL ES 1.00 shaders as they are.
+    const options = { alpha: false, antialias: false, depth: true, premultipliedAlpha: false, powerPreference: 'high-performance' };
+    this.gl = canvas.getContext('webgl2', options) || canvas.getContext('webgl', options);
+    this.gl2 = !!this.gl && typeof WebGL2RenderingContext !== 'undefined' && this.gl instanceof WebGL2RenderingContext;
+    this.volumes = new Array(VOLUMES).fill(null);   // iVolume0..3: baked meshes, WebGL 2 only
     if (!this.gl) return;
     const gl = this.gl;
     gl.enable(gl.DEPTH_TEST);
@@ -273,11 +278,15 @@ export class Renderer {
       selected: u('iSelected'),
       transform: u('transform'),
       channels: Array.from({ length: CHANNELS }, (_, i) => u('iChannel' + i)),
+      volumes: Array.from({ length: VOLUMES }, (_, i) => u('iVolume' + i)),
     };
     a.kind = a.model >= 0 ? 'object' : a.blade >= 0 ? 'grass' : 'quad';
     gl.useProgram(program);
     for (let i = 0; i < CHANNELS; i++) {
       if (a.channels[i]) gl.uniform1i(a.channels[i], i);
+    }
+    for (let i = 0; i < VOLUMES; i++) {
+      if (a.volumes[i]) gl.uniform1i(a.volumes[i], CHANNELS + i);
     }
     return a;
   }
@@ -421,6 +430,12 @@ export class Renderer {
         gl.bindTexture(gl.TEXTURE_2D, this.channels[i] ? this.channels[i].texture : null);
       }
     }
+    for (let i = 0; i < VOLUMES; i++) {
+      if (a.volumes[i]) {
+        gl.activeTexture(gl.TEXTURE0 + CHANNELS + i);
+        gl.bindTexture(gl.TEXTURE_3D, this.volumes[i]);
+      }
+    }
     gl.drawArrays(gl.TRIANGLES, 0, a.count);
   }
 
@@ -454,6 +469,26 @@ export class Renderer {
       this.statFrames = 0;
       this.statSince = now;
     }
+  }
+
+  // Puts a baked mesh ({ n, data: Float32Array n³ }, mesh-sdf.js) in volume slot i; null empties it. WebGL 2 only.
+  setVolume(i, volume) {
+    const gl = this.gl;
+    if (!this.gl2) return false;
+    if (this.volumes[i]) gl.deleteTexture(this.volumes[i]);
+    this.volumes[i] = null;
+    if (!volume) return true;
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + CHANNELS + i);
+    gl.bindTexture(gl.TEXTURE_3D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.R16F, volume.n, volume.n, volume.n, 0, gl.RED, gl.FLOAT, volume.data);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+    this.volumes[i] = t;
+    return true;
   }
 
   // Puts an image in a channel (null empties it). It is cover-fitted to the canvas's shape, so sampling it with

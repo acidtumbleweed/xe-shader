@@ -95,13 +95,17 @@ export class Still extends EventTarget {
   // 8 bits bands the gradients) and a depth buffer for programs that draw objects.
   makeTarget(width, height, precise) {
     const gl = this.gl;
-    const half = precise && gl.getExtension('OES_texture_half_float') && gl.getExtension('EXT_color_buffer_half_float');
-    const types = half ? [gl.getExtension('OES_texture_half_float').HALF_FLOAT_OES, gl.UNSIGNED_BYTE] : [gl.UNSIGNED_BYTE];
-    const linear = !half || !!gl.getExtension('OES_texture_half_float_linear');
+    const gl2 = this.r.gl2;
+    // WebGL 2: RGBA16F when EXT_color_buffer_float allows drawing into it. WebGL 1: the half-float extensions.
+    const half = precise && (gl2 ? gl.getExtension('EXT_color_buffer_float') : gl.getExtension('OES_texture_half_float') && gl.getExtension('EXT_color_buffer_half_float'));
+    const halfType = half ? (gl2 ? gl.HALF_FLOAT : gl.getExtension('OES_texture_half_float').HALF_FLOAT_OES) : 0;
+    const types = half ? [halfType, gl.UNSIGNED_BYTE] : [gl.UNSIGNED_BYTE];
+    const linear = !half || gl2 || !!gl.getExtension('OES_texture_half_float_linear');
     for (const type of types) {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, type, null);
+      const internal = gl2 && type !== gl.UNSIGNED_BYTE ? gl.RGBA16F : gl.RGBA;
+      gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, gl.RGBA, type, null);
       const filter = type === gl.UNSIGNED_BYTE || linear ? gl.LINEAR : gl.NEAREST;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);

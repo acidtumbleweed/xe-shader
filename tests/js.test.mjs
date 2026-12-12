@@ -11,6 +11,7 @@ import { SCENE_PRESETS } from '../public/js/scene-presets.js';
 import { stringify, setPath, getPath, newObject } from '../public/js/scene-editor.js';
 import { cameraRay } from '../public/js/scene.js';
 import { halton, jitter, tiles, contain } from '../public/js/still.js';
+import { bake } from '../public/js/mesh-sdf.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -144,3 +145,25 @@ test('scene: every preset has a picking shader; the camera ray goes from the cam
 });
 
 console.log('\n' + passed + ' passed');
+
+test('mesh SDF: a baked cube is negative inside, positive outside, and closed', () => {
+  const corners = objTriangles(CUBE_OBJ);
+  const v = bake(corners.triangles ?? corners, 24);
+  const at = (x, y, z) => v.data[x + v.n * (y + v.n * z)];
+  const c = v.n >> 1;
+  assert.ok(v.closed);
+  assert.ok(at(c, c, c) < 0);
+  assert.ok(at(0, 0, 0) > 0);
+});
+
+test('scene: terrain and meshes compile; a mesh needs WebGL 2 and a bank object', () => {
+  const scene = { objects: [{ shape: 'terrain', material: { pattern: 'altitude' } }, { shape: 'mesh', mesh: 'Rock' }] };
+  const gl1 = compile(scene, { meshes: ['Rock'], gl2: false });
+  assert.ok(gl1.problems.some((p) => p.includes('WebGL 2')));
+  const missing = compile(scene, { meshes: [''], gl2: true });
+  assert.ok(missing.problems.some((p) => p.includes('Rock')));
+  const ok = compile(scene, { meshes: ['Rock'], gl2: true });
+  assert.deepEqual(ok.problems, []);
+  assert.ok(ok.fragment.startsWith('#version 300 es') && ok.fragment.includes('sdMesh(iVolume0'));
+  assert.ok(ok.fragment.includes('sdTerrain(') && !ok.fragment.includes('gl_FragColor'));
+});

@@ -68,13 +68,17 @@ const WORLD = [
   ]],
 ];
 
-const PARAM_RANGES = { radius: [0.05, 20, 0.05], thickness: [0.01, 5, 0.01], height: [0.05, 40, 0.05], size: [0.05, 20, 0.05], round: [0, 2, 0.01] };
+const PARAM_RANGES = {
+  radius: [0.05, 20, 0.05], thickness: [0.01, 5, 0.01], height: [0.05, 40, 0.05], size: [0.05, 40, 0.05], round: [0, 2, 0.01],
+  roughness: [0.2, 0.8, 0.01], seed: [0, 100, 1],
+};
 
-function objectFields(shape) {
+function objectFields(shape, meshNames = []) {
   const params = Object.entries(SHAPES[shape] || {}).map(([k, def]) =>
     [k[0].toUpperCase() + k.slice(1), k, Array.isArray(def) ? 'vec3' : 'range', Array.isArray(def) ? 0.05 : PARAM_RANGES[k]]);
   return [
-    ['Object', [['Name', 'name', 'text'], ['Shape', 'shape', 'select', Object.keys(SHAPES)], ...params]],
+    ['Object', [['Name', 'name', 'text'], ['Shape', 'shape', 'select', Object.keys(SHAPES)],
+      ...(shape === 'mesh' ? [['Bank object', 'mesh', 'select', ['', ...meshNames]]] : []), ...params]],
     ['Place', [
       ['Position', 'position', 'vec3', 0.05], ['Rotation', 'rotation', 'vec3', 1],
       ['Scale', 'scale', 'range', [0.05, 10, 0.01]], ['Spin', 'spin', 'range', [-180, 180, 1]],
@@ -89,13 +93,20 @@ function objectFields(shape) {
 }
 
 // A fresh object of a shape, in front of the camera's target, with a colour of its own.
-export function newObject(shape, existing) {
+export function newObject(shape, existing, meshName = '') {
   const hues = ['#ff5a7a', '#5ac8ff', '#ffd25a', '#7aff9a', '#c08aff', '#ff9a4a'];
   const n = existing.filter((o) => o && o.shape === shape).length + 1;
-  return { name: shape[0].toUpperCase() + shape.slice(1) + ' ' + n, shape, position: [0, 1, 0], material: { color: hues[existing.length % hues.length] } };
+  const o = { name: shape[0].toUpperCase() + shape.slice(1) + ' ' + n, shape, position: [0, 1, 0], material: { color: hues[existing.length % hues.length] } };
+  if (shape === 'terrain') {
+    o.position = [0, 0, -8];
+    o.seed = n;
+    o.material = { pattern: 'altitude', color: '#7a6a5a', color2: '#4a7a3a', scale: 1 };
+  }
+  if (shape === 'mesh') o.mesh = meshName;
+  return o;
 }
 
-export function setupSceneEditor({ root, text, renderer, rebuild }) {
+export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = () => [] }) {
   let raw = null;     // the parsed JSON, edited in place
   let chosen = 'world';   // 'world' or an object index
   const outline = el('div', { class: 'scene-outline', role: 'listbox', 'aria-label': 'Scene items' });
@@ -171,7 +182,7 @@ export function setupSceneEditor({ root, text, renderer, rebuild }) {
       if (!isWorld && SHAPES[target.shape] && path in SHAPES[target.shape]) return shown.params[path];
       return getPath(shown, path);
     };
-    const groups = isWorld ? WORLD : objectFields(target.shape);
+    const groups = isWorld ? WORLD : objectFields(target.shape, meshNames());
     inspector.replaceChildren(...groups.map(([title, fields]) =>
       el('fieldset', { class: 'scene-group' }, el('legend', { class: 'label' }, title),
         ...fields.map((f) => field(target, value, f)))));
@@ -192,7 +203,7 @@ export function setupSceneEditor({ root, text, renderer, rebuild }) {
     } else if (kind === 'check') {
       input = el('input', { type: 'checkbox', checked: !!current, onchange: (e) => set(e.target.checked) });
     } else if (kind === 'select') {
-      input = el('select', { class: 'select small', onchange: (e) => set(e.target.value, true) }, opts.map((o) => el('option', { value: o, selected: o === current }, o)));
+      input = el('select', { class: 'select small', onchange: (e) => set(e.target.value, true) }, opts.map((o) => el('option', { value: o, selected: o === current }, o || 'Choose…')));
     } else if (kind === 'text') {
       input = el('input', { class: 'input small', value: current || '', maxlength: 60, onchange: (e) => set(e.target.value.trim(), true) });
     } else if (kind === 'vec3') {
@@ -227,7 +238,7 @@ export function setupSceneEditor({ root, text, renderer, rebuild }) {
 
   function add() {
     const list = objects();
-    list.push(newObject(addShape.value, list));
+    list.push(newObject(addShape.value, list, meshNames()[0] || ''));
     chosen = list.length - 1;
     commit(true);
   }
