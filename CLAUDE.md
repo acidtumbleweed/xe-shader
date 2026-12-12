@@ -19,7 +19,9 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
   `Renderer.setVolume` 3D textures (iVolume0–3, WebGL 2 only; the renderer prefers WebGL 2). `compile()` then emits
   GLSL ES 3.00 (`toGLSL3`); without WebGL 2 a mesh is a box and a problem is reported.
 - AI scenes: POST /scene/write (`SceneWriter`, xe-agent task `write_scene`) gets the format from `sceneFormat()` (built
-  from DEFAULTS/SHAPES/PATTERNS: keep scene knowledge there, not in the PHP prompt); `findScene()` reads the reply's JSON.
+  from DEFAULTS/SHAPES/PATTERNS/OPS/TERRAIN_STYLES + the Ice castle preset as an example: keep scene knowledge there,
+  not in the PHP prompt); `findScene()` reads the reply's JSON. Check the render = `Renderer.snapshot()` sent back as
+  `image` (a review: GOOD or a corrected scene), at most `REVIEWS` rounds.
 - Stills (`still.js`): the live loop hands its frames to a `Still` (offscreen half-float target, tiles per frame by
   frame time, running average by blend constant, `iJitter` per sample); `Renderer.drawProgram()` is the one draw both
   use. PNGs reach disk via `phpxe.dialog.save` + POST /renders (`Renders::Save`).

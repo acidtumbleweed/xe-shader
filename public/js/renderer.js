@@ -410,6 +410,25 @@ export class Renderer {
     this.frameCount++;
   }
 
+  // A JPEG data URL of one fresh frame from the scene's own camera (the orbit set aside), at most maxWidth wide: what
+  // the AI looks at when it checks a scene it wrote. Read in the same task as the draw, so no preserved buffer is needed.
+  snapshot(maxWidth = 768) {
+    if (!this.active) return null;
+    const orbit = this.orbit.slice();
+    const selected = this.selected;
+    this.orbit.set([0, 0, 1]);
+    this.selected = 0;
+    this.draw(performance.now(), 16);
+    this.orbit.set(orbit);
+    this.selected = selected;
+    const k = Math.min(1, maxWidth / this.canvas.width);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(this.canvas.width * k));
+    c.height = Math.max(1, Math.round(this.canvas.height * k));
+    c.getContext('2d').drawImage(this.canvas, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  }
+
   // One draw of the running program into whatever is bound, with these uniforms (the still renderer passes its own:
   // a bigger size, a frozen time, a sub-pixel jitter).
   drawProgram(f, a = this.active) {

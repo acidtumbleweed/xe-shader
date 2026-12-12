@@ -10,7 +10,7 @@ use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
  *
  *   POST   /agent/connect            say hello to xe-agent again, then back to the page
  *   POST   /chat/send                {messages, code} → {text, stop}
- *   POST   /scene/write              {prompt, scene, format, surprise} → {text, stop}
+ *   POST   /scene/write              {prompt, scene, format, surprise, image?} → {text, stop}
  *   GET    /textures                 the saved textures
  *   POST   /textures                 {name, data: a PNG/JPEG data URL} → the record
  *   GET    /textures/<id>            the picture
@@ -54,7 +54,7 @@ final class App
         if ($method === 'POST' && $path === '/scene/write')
         {
             $b = self::Body();
-            self::Json(fn() => SceneWriter::Write($agent, (string)($b['prompt'] ?? ''), (string)($b['scene'] ?? ''), (string)($b['format'] ?? ''), !empty($b['surprise'])), 503);
+            self::Json(fn() => SceneWriter::Write($agent, (string)($b['prompt'] ?? ''), (string)($b['scene'] ?? ''), (string)($b['format'] ?? ''), !empty($b['surprise']), (string)($b['image'] ?? '')), 503);
             return;
         }
 

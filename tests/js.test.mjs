@@ -144,7 +144,6 @@ test('scene: every preset has a picking shader; the camera ray goes from the cam
   assert.deepEqual(rd.map((v) => Math.round(v * 1000) / 1000), [0, 0, -1]);
 });
 
-console.log('\n' + passed + ' passed');
 
 test('mesh SDF: a baked cube is negative inside, positive outside, and closed', () => {
   const corners = objTriangles(CUBE_OBJ);
@@ -176,3 +175,24 @@ test('scene AI: the format names every shape and pattern; the scene is found in 
   assert.equal(findScene('```json\n{oops\n```'), null);
   assert.equal(findScene('no scene'), null);
 });
+
+test('scene parts: ops, copies, rings and terrain styles reach the GLSL; bad names are reported', () => {
+  const r = compile({ objects: [
+    { shape: 'box', size: [4, 3, 4] },
+    { shape: 'box', op: 'cut', repeat: { count: [5, 1, 1], spacing: [0.8, 1, 1] } },
+    { shape: 'cylinder', ring: { count: 4, radius: 3 }, op: 'smooth', blend: 0.4 },
+    { shape: 'terrain', style: 'coast', material: { pattern: 'snow' } },
+    { shape: 'sphere', op: 'melt', material: { pattern: 'stone' } },
+    { shape: 'terrain', style: 'moon' },
+  ] });
+  assert.ok(r.fragment.includes('max(best.x, -d)') && r.fragment.includes('repeatGrid(') && r.fragment.includes('repeatRing('));
+  assert.ok(r.fragment.includes('smin(best.x, d, 0.4)') && r.fragment.includes('snowColor(') && r.fragment.includes('stoneColor('));
+  assert.ok(r.fragment.includes(', 2.0)'));   // coast = style 2
+  assert.equal(r.problems.length, 2);
+  assert.ok(r.problems[0].includes('melt') && r.problems[1].includes('moon'));
+  const plain = compile({ objects: [{ shape: 'sphere' }] });
+  assert.ok(!plain.fragment.includes('repeatGrid(q') && !plain.fragment.includes('repeatRing(q'));
+  assert.ok(sceneFormat({ objects: [] }).includes('example'));
+});
+
+console.log('\n' + passed + ' passed');

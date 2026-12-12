@@ -130,6 +130,11 @@ test('the router answers the API and 404s the rest', function () {
     same('Not found.', $call('GET', '/nope'));
 });
 
+test('a scene check takes only a JPEG or PNG render', function () {
+    refused(fn() => XeShader\SceneWriter::Write(new XeShader\AgentStatus(), 'x', '{}', '', false, 'data:text/html;base64,PGI+'), 'JPEG or PNG');
+    refused(fn() => XeShader\SceneWriter::Write(new XeShader\AgentStatus(), 'x', '{}', '', false, 'data:image/jpeg;base64,' . str_repeat('A', 3000004)), 'sensible size');
+});
+
 exec('rm -rf ' . escapeshellarg($data));
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

@@ -196,8 +196,16 @@ function setScene(json) {
   sceneText.value = json;
   store.set('xe-shader.scene', json);
   sceneEditor.load();
-  buildScene();
+  return buildScene();
 }
+
+// How many times the AI looks at its own render and corrects the scene (Check the render).
+const REVIEWS = 2;
+const aiCheck = $('#scene-ai-check');
+aiCheck.checked = store.get('xe-shader.scene-check', '1') === '1';
+aiCheck.addEventListener('change', () => store.set('xe-shader.scene-check', aiCheck.checked ? '1' : '0'));
+const firstLine = (reply) => reply.replace(/```[\s\S]*?(```|$)/g, '').trim().split('\n')[0] || 'Done.';
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
 async function writeScene(surprise) {
   const prompt = aiText.value.trim();
@@ -207,19 +215,45 @@ async function writeScene(surprise) {
   }
   aiButtons.forEach((b) => { b.disabled = true; });
   aiNote.textContent = surprise ? 'Making up a scene…' : 'Writing the scene…';
+  const format = sceneFormat(SCENE_PRESETS.find((p) => p.name === 'Ice castle')?.scene);
+  let said = '';
   try {
-    const data = await post('/scene/write', { prompt, surprise, scene: sceneText.value, format: sceneFormat() }, 'The request failed.');
+    const data = await post('/scene/write', { prompt, surprise, scene: sceneText.value, format }, 'The request failed.');
     const reply = typeof data.text === 'string' ? data.text : '';
     const scene = findScene(reply);
     if (!scene) throw new Error(data.stop === 'max_tokens' ? 'The reply was cut off before the scene ended.' : 'The reply had no scene in it.');
     beforeAi = sceneText.value;
     aiUndo.disabled = false;
-    setScene(stringify(scene));
+    await setScene(stringify(scene));
     sceneEditor.select('world');
-    const said = reply.replace(/```[\s\S]*?(```|$)/g, '').trim().split('\n')[0] || 'Done.';
-    aiNote.textContent = said.slice(0, 300);
+    said = firstLine(reply).slice(0, 300);
+    aiNote.textContent = said;
+
+    // The AI looks at what it made and fixes what doesn't match (floating parts, out of frame, washed out…).
+    for (let round = 1; aiCheck.checked && round <= REVIEWS; round++) {
+      await nextFrame();
+      const image = renderer.snapshot();
+      if (!image) break;
+      aiNote.textContent = said + ' Checking the render' + (REVIEWS > 1 ? ' (' + round + ' of ' + REVIEWS + ')' : '') + '…';
+      let review;
+      try {
+        review = await post('/scene/write', { prompt: surprise && !prompt ? '' : prompt, surprise, scene: sceneText.value, format, image }, 'The check failed.');
+      } catch (err) {
+        said += ' (The render could not be checked: ' + err.message + ')';
+        break;
+      }
+      const text = typeof review.text === 'string' ? review.text : '';
+      const fixed = /^\s*GOOD\b/i.test(text) ? null : findScene(text);
+      if (!fixed) {
+        said += round > 1 ? ' Checked again: it looks right.' : ' Checked: it looks right.';
+        break;
+      }
+      await setScene(stringify(fixed));
+      said += ' Fixed: ' + firstLine(text).slice(0, 200);
+    }
+    aiNote.textContent = said;
   } catch (err) {
-    aiNote.textContent = err.message;
+    aiNote.textContent = said ? said + ' ' + err.message : err.message;
   } finally {
     aiButtons.forEach((b) => { b.disabled = false; });
   }

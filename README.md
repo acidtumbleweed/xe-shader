@@ -35,12 +35,17 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   {azimuth, elevation, color, size, strength}, `haze` {density, color}, `ground` {enabled, height, material},
   `water` {enabled, height, color, reflect, waves, speed}, `quality` {steps, bounces, shadows, distance} and up to 24
   `objects`: shape `sphere` (radius), `box` (size, round), `torus` (radius, thickness), `cylinder`/`cone` (radius,
-  height), `pyramid` (size, height), `octahedron` (radius), `terrain` (size, height, roughness, seed: ridged mountains), `mesh` (size, `mesh` = a bank
+  height), `pyramid` (size, height), `octahedron` (radius), `terrain` (size, height, roughness, seed, style: mountains, plateau, coast, dunes, hills), `mesh` (size, `mesh` = a bank
   object's name, baked into a 48³ distance volume; WebGL 2, at most 4 per scene, a box otherwise), with position, rotation (degrees), scale, spin (degrees a
-  second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope)),
+  second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope), ice, snow (settles on what faces up), stone (blocks
+  and mortar)),
   scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
+  Objects are built from parts: `op` joins an object to those before it in the list (`add`, `smooth` with `blend`
+  metres, `cut` to carve windows and notches, `intersect`), `repeat` {count, spacing} draws a grid of copies and `ring`
+  {count, radius} copies around the object's Y axis (the Ice castle preset uses all of them).
   With xe-agent connected, describe a scene (or a change to the current one) and press **Write**, or **Surprise me**
-  for one it makes up; **Undo** goes back to the scene before the last AI change. The format it is given comes from
+  for one it makes up; **Undo** goes back to the scene before the last AI change. With **Check the render** on, xe-agent
+  is shown a picture of what it built and corrects the scene (up to twice) until it matches what was asked. The format it is given comes from
   `sceneFormat()` in scene.js, so new shapes and patterns reach it by themselves.
 - **Render** (toolbar) draws the running shader as a still: pick a size (the stage, 720p up to 4K, a square) and a
   quality (1 to 256 samples a pixel). It builds up on the stage tile by tile, time and camera frozen, the samples

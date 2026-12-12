@@ -4,7 +4,7 @@
 // slides the chosen object over the ground (Shift+Alt+drag lifts it), a plain drag still turns the camera.
 
 import { el } from './dom.js';
-import { SHAPES, PATTERNS, normalize, cameraRay } from './scene.js';
+import { SHAPES, PATTERNS, OPS, TERRAIN_STYLES, normalize, cameraRay } from './scene.js';
 
 // JSON with short arrays of numbers on one line, so positions read as [0, 1, 0].
 export function stringify(value, indent = '') {
@@ -78,7 +78,13 @@ function objectFields(shape, meshNames = []) {
     [k[0].toUpperCase() + k.slice(1), k, Array.isArray(def) ? 'vec3' : 'range', Array.isArray(def) ? 0.05 : PARAM_RANGES[k]]);
   return [
     ['Object', [['Name', 'name', 'text'], ['Shape', 'shape', 'select', Object.keys(SHAPES)],
-      ...(shape === 'mesh' ? [['Bank object', 'mesh', 'select', ['', ...meshNames]]] : []), ...params]],
+      ...(shape === 'mesh' ? [['Bank object', 'mesh', 'select', ['', ...meshNames]]] : []),
+      ...(shape === 'terrain' ? [['Style', 'style', 'select', TERRAIN_STYLES]] : []), ...params]],
+    ['Combine', [
+      ['Join', 'op', 'select', OPS], ['Blend', 'blend', 'range', [0, 2, 0.01]],
+      ['Copies', 'repeat.count', 'vec3', 1], ['Spacing', 'repeat.spacing', 'vec3', 0.05],
+      ['Ring copies', 'ring.count', 'range', [1, 32, 1]], ['Ring radius', 'ring.radius', 'range', [0, 20, 0.05]],
+    ]],
     ['Place', [
       ['Position', 'position', 'vec3', 0.05], ['Rotation', 'rotation', 'vec3', 1],
       ['Scale', 'scale', 'range', [0.05, 10, 0.01]], ['Spin', 'spin', 'range', [-180, 180, 1]],

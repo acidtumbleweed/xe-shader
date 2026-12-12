@@ -71,4 +71,28 @@ export const SCENE_PRESETS = [
       ],
     },
   },
+  {
+    name: 'Ice castle',
+    scene: {
+      camera: { position: [16, 5, 34], target: [0, 4.5, -8], fov: 40 },
+      sky: { top: '#3a5c9a', horizon: '#dce8f4', glow: '#fff6e8', clouds: { amount: 0.4, scale: 0.9, color: '#ffffff', shade: '#9aaac4' } },
+      sun: { azimuth: 70, elevation: 14, color: '#fff0dc', size: 1, strength: 1.6 },
+      haze: { density: 0.003, color: '#c8d6e8' },
+      ground: { enabled: false },
+      water: { enabled: true, height: 0, color: '#1a3048', reflect: 0.55, waves: 0.25, speed: 0.6 },
+      quality: { steps: 220, bounces: 2, shadows: true, distance: 120 },
+      objects: [
+        { name: 'Cliffs', shape: 'terrain', style: 'coast', size: 18, height: 4, roughness: 0.5, seed: 4, position: [0, -0.5, -6], material: { pattern: 'snow', color: '#56606e', color2: '#f2f6ff', scale: 0.6, bump: 0.35 } },
+        { name: 'Keep', shape: 'box', size: [4, 3, 4], position: [0, 5, -10], material: { pattern: 'stone', color: '#b8cce0', color2: '#7890a8', scale: 1, shine: 48 } },
+        { name: 'Notches front-back', shape: 'box', size: [0.45, 0.6, 5], position: [0, 6.5, -10], op: 'cut', repeat: { count: [5, 1, 1], spacing: [0.85, 1, 1] }, material: { color: '#b8cce0' } },
+        { name: 'Notches sides', shape: 'box', size: [5, 0.6, 0.45], position: [0, 6.5, -10], op: 'cut', repeat: { count: [1, 1, 5], spacing: [1, 1, 0.85] }, material: { color: '#b8cce0' } },
+        { name: 'Gate', shape: 'box', size: [1.1, 1.8, 2], round: 0.3, position: [0, 4.3, -8], op: 'cut', material: { color: '#b8cce0' } },
+        { name: 'Towers', shape: 'cylinder', radius: 0.75, height: 5, position: [0, 6, -10], rotation: [0, 45, 0], ring: { count: 4, radius: 2.83 }, material: { pattern: 'stone', color: '#c4d6ea', color2: '#7890a8', scale: 1, shine: 48 } },
+        { name: 'Roofs', shape: 'cone', radius: 1.05, height: 2.2, position: [0, 9.6, -10], rotation: [0, 45, 0], ring: { count: 4, radius: 2.83 }, material: { pattern: 'ice', color: '#a8d8ff', color2: '#4a88c0', scale: 1.5, reflect: 0.35, shine: 160, glow: 0.1 } },
+        { name: 'Spire', shape: 'cylinder', radius: 0.55, height: 5, position: [0, 8, -10], material: { pattern: 'stone', color: '#c4d6ea', color2: '#7890a8', scale: 1 } },
+        { name: 'Spire roof', shape: 'cone', radius: 0.8, height: 2.8, position: [0, 11.9, -10], material: { pattern: 'ice', color: '#a8d8ff', color2: '#4a88c0', scale: 1.5, reflect: 0.35, shine: 160, glow: 0.1 } },
+        { name: 'Icicles', shape: 'cone', radius: 0.12, height: 0.7, rotation: [180, 0, 0], position: [0, 6.0, -7.95], repeat: { count: [9, 1, 1], spacing: [0.42, 1, 1] }, material: { pattern: 'ice', color: '#d8f0ff', color2: '#80b8e0', reflect: 0.4, shine: 200 } },
+      ],
+    },
+  },
 ];

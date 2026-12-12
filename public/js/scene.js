@@ -17,7 +17,15 @@ export const SHAPES = {
   mesh: { size: 2 },
 };
 
-export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude'];
+export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude', 'ice', 'snow', 'stone'];
+
+// How an object joins those before it in the list: add (the usual), smooth (melts into them by blend), cut (carves itself
+// out of them: windows, doors, notches; draws nothing itself), intersect (keeps only where it overlaps them).
+export const OPS = ['add', 'smooth', 'cut', 'intersect'];
+
+// Terrain styles: mountains (ridged peaks), plateau (flat top, steep sides), coast (cliffs along x, land behind −z, open
+// in front: put water in front), dunes (rolling ridges), hills (soft and low).
+export const TERRAIN_STYLES = ['mountains', 'plateau', 'coast', 'dunes', 'hills'];
 
 // How many meshes a scene can draw at once (each is a 3D texture, iVolume0..3; WebGL 2 only).
 export const MAX_MESHES = 4;
@@ -141,10 +149,22 @@ export function normalize(input) {
       const high = key === 'roughness' ? 0.9 : key === 'seed' ? 1000 : 100;
       params[key] = Array.isArray(def) ? vec3(o[key], def, 100).map((v) => Math.max(0.001, v)) : number(o[key], def, low, high);
     }
+    if (o.op !== undefined && !OPS.includes(o.op)) problems.push(where + ': no op "' + o.op + '" (' + OPS.join(', ') + ').');
+    if (o.shape === 'terrain' && o.style !== undefined && !TERRAIN_STYLES.includes(o.style)) problems.push(where + ': no terrain style "' + o.style + '" (' + TERRAIN_STYLES.join(', ') + ').');
+    const rep = o.repeat && typeof o.repeat === 'object' ? o.repeat : null;
+    const ring = o.ring && typeof o.ring === 'object' ? o.ring : {};
     scene.objects.push({
       name: typeof o.name === 'string' ? o.name.slice(0, 60) : '',
       shape: o.shape,
       params,
+      style: o.shape === 'terrain' && TERRAIN_STYLES.includes(o.style) ? o.style : 'mountains',
+      op: OPS.includes(o.op) ? o.op : 'add',
+      blend: number(o.blend, 0.3, 0, 5),
+      repeat: {
+        count: vec3(rep && rep.count, [1, 1, 1], 64).map((v) => Math.max(1, Math.round(v))),
+        spacing: vec3(rep && rep.spacing, [1, 1, 1], 100).map((v) => Math.max(0.01, v)),
+      },
+      ring: { count: Math.round(number(ring.count, 1, 1, 64)), radius: number(ring.radius, 2, 0, 100) },
       mesh: o.shape === 'mesh' && typeof o.mesh === 'string' ? o.mesh.slice(0, 120) : '',
       position: vec3(o.position, [0, 1, 0]),
       rotation: vec3(o.rotation, [0, 0, 0], 3600),
@@ -191,7 +211,10 @@ function local(o) {
   const move = '(p - ' + v3(o.position) + ')';
   const spun = o.spin ? 'rotY(' + num((-o.spin * Math.PI) / 180) + ' * iTime) * ' + move : move;
   const turned = o.rotation.every((a) => a === 0) ? spun : inverseRotation(o.rotation) + ' * (' + spun + ')';
-  return o.scale === 1 ? turned : '(' + turned + ') / ' + num(o.scale);
+  let q = o.scale === 1 ? turned : '(' + turned + ') / ' + num(o.scale);
+  if (o.ring.count > 1) q = 'repeatRing(' + q + ', ' + num(o.ring.count) + ', ' + num(o.ring.radius) + ')';
+  if (o.repeat.count.some((n) => n > 1)) q = 'repeatGrid(' + q + ', ' + v3(o.repeat.spacing) + ', ' + v3(o.repeat.count) + ')';
+  return q;
 }
 
 function distance(o) {
@@ -204,10 +227,20 @@ function distance(o) {
     cone: () => 'sdCone(q, ' + num(p.height / 2) + ', ' + num(p.radius) + ')',
     pyramid: () => 'sdPyramid(q / ' + num(p.size) + ', ' + num(p.height / p.size) + ') * ' + num(p.size),
     octahedron: () => 'sdOctahedron(q, ' + num(p.radius) + ')',
-    terrain: () => 'sdTerrain(q, ' + [p.size, p.height, p.roughness, p.seed].map(num).join(', ') + ')',
+    terrain: () => 'sdTerrain(q, ' + [p.size, p.height, p.roughness, p.seed, TERRAIN_STYLES.indexOf(o.style)].map(num).join(', ') + ')',
     mesh: () => (o.volume >= 0 ? 'sdMesh(iVolume' + o.volume + ', q / ' + num(p.size / 2) + ') * ' + num(p.size / 2) : 'sdBox(q, ' + v3([p.size / 2, p.size / 2, p.size / 2]) + ', 0.0)'),
   }[o.shape]();
   return o.scale === 1 ? call : '(' + call + ') * ' + num(o.scale);
+}
+
+// How an object's distance d joins best (the objects before it): see OPS.
+function join(o, i) {
+  switch (o.op) {
+    case 'smooth': return 'float m = smin(best.x, d, ' + num(Math.max(0.001, o.blend)) + '); if (d < best.x) best.y = ' + num(i) + '; best.x = m;';
+    case 'cut': return 'best.x = max(best.x, -d);';
+    case 'intersect': return 'best.x = max(best.x, d);';
+    default: return 'if (d < best.x) best = vec2(d, ' + num(i) + ');';
+  }
 }
 
 function pattern(m, height) {
@@ -223,6 +256,9 @@ function pattern(m, height) {
     case 'clouds': return mix('smoothstep(0.3, 0.7, fbm(q * ' + s + '))');
     case 'noise': return mix('noise(q * ' + s + ' * 4.0)');
     case 'altitude': return 'altitude(q.y / ' + num(height) + ', n.y, ' + c1 + ', ' + c2 + ', q * ' + s + ')';
+    case 'ice': return 'iceColor(q * ' + s + ', n, ' + c1 + ', ' + c2 + ')';
+    case 'snow': return 'snowColor(q * ' + s + ', n, ' + c1 + ', ' + c2 + ')';
+    case 'stone': return 'stoneColor(q * ' + s + ', ' + c1 + ', ' + c2 + ')';
     case 'rings': return mix('step(0.5, fract(length(q.xz) * ' + s + ' * 4.0 + fbm(q * ' + s + ') * 0.6))');
     default: return c1;
   }
@@ -317,9 +353,28 @@ float sdOctahedron(vec3 p, float s) {
   return (p.x + p.y + p.z - s) * 0.57735027;
 }
 
-// Mountains: ridged noise over a square of half-width size, falling to the plain at the edges.
-float terrainHeight(vec2 xz, float rough, float seed) {
-  vec3 q = vec3(xz * 1.4 + seed * 7.13, seed * 1.7);
+// Repeats: a grid of count copies spacing apart, centred (limited repetition), and count copies around Y at radius.
+vec3 repeatGrid(vec3 q, vec3 s, vec3 n) {
+  vec3 r = q + s * (n - 1.0) * 0.5;
+  return r - s * clamp(floor(r / s + 0.5), vec3(0.0), n - 1.0);
+}
+
+vec3 repeatRing(vec3 q, float n, float radius) {
+  float sector = 6.2831853 / n;
+  float a = atan(q.z, q.x);
+  a = mod(a + sector * 0.5, sector) - sector * 0.5;
+  float r = length(q.xz);
+  return vec3(r * cos(a) - radius, q.y, r * sin(a));
+}
+
+// Joining shapes: a smooth minimum blends two distances over k.
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// Terrain: ridged noise (mountains) or a shaped mask (the other styles) over a square of half-width size.
+float ridged(vec3 q, float rough) {
   float v = 0.0;
   float a = 0.5;
   float total = 0.0;
@@ -330,15 +385,59 @@ float terrainHeight(vec2 xz, float rough, float seed) {
     q = q * 2.03 + vec3(3.1, 1.7, 5.3);
     a *= rough;
   }
-  float edge = 1.0 - smoothstep(0.45, 1.0, length(xz));
-  return v / total * edge;
+  return v / total;
 }
 
-float sdTerrain(vec3 p, float size, float height, float rough, float seed) {
+float terrainHeight(vec2 xz, float rough, float seed, float style) {
+  vec3 q = vec3(xz * 1.4 + seed * 7.13, seed * 1.7);
+  float edge = 1.0 - smoothstep(0.45, 1.0, length(xz));
+  if (style < 0.5) return ridged(q, rough) * edge;
+  float detail = fbm(q * 2.0);
+  if (style < 1.5) {   // plateau
+    float m = 1.0 - smoothstep(0.35, 0.8, length(xz) + (detail - 0.5) * 0.5);
+    return smoothstep(0.25, 0.45, m) * (0.85 + 0.15 * detail) + (detail - 0.5) * 0.04;
+  }
+  if (style < 2.5) {   // coast: cliffs along x, land behind
+    float side = 1.0 - smoothstep(0.8, 1.0, abs(xz.x));
+    float line = -xz.y + (fbm(vec3(xz.x * 3.0 + seed, 0.0, seed)) - 0.5) * 0.5;
+    float cliff = smoothstep(-0.05, 0.08, line);
+    return (cliff * (0.8 + 0.2 * ridged(q * 0.7, rough)) + (detail - 0.5) * 0.05 * cliff) * side;
+  }
+  if (style < 3.5) {   // dunes
+    float w = xz.x * 5.0 + xz.y * 2.0 + detail * 3.0;
+    float ridge = pow(0.5 + 0.5 * sin(w), 2.0);
+    return (ridge * 0.7 + detail * 0.3) * edge;
+  }
+  return fbm(q * 0.8) * edge;   // hills
+}
+
+float sdTerrain(vec3 p, float size, float height, float rough, float seed, float style) {
   float box = sdBox(p - vec3(0.0, height * 0.5, 0.0), vec3(size, height * 0.5 + 0.02, size), 0.0);
   if (box > 0.2) return box;
-  float h = height * terrainHeight(p.xz / size, rough, seed);
-  return max(box, (p.y - h) * 0.3);
+  float h = height * terrainHeight(p.xz / size, rough, seed, style);
+  return max(box, (p.y - h) * (style > 0.5 && style < 2.5 ? 0.15 : 0.3));
+}
+
+// Ice: a cold tint with darker cracks and glints; snow: settles on surfaces facing up; stone: blocks with mortar.
+vec3 iceColor(vec3 q, vec3 n, vec3 a, vec3 b) {
+  float crack = smoothstep(0.04, 0.0, abs(noise(q * 3.0) - 0.5)) * 0.7;
+  vec3 c = mix(a, b, smoothstep(0.3, 0.8, fbm(q * 1.5)));
+  c = mix(c, b * 0.6, crack);
+  return c + step(0.997, hash(floor(q * 60.0))) * 1.5;
+}
+
+vec3 snowColor(vec3 q, vec3 n, vec3 below, vec3 snow) {
+  float cover = smoothstep(0.45, 0.75, n.y + (noise(q * 4.0) - 0.5) * 0.35);
+  return mix(below, snow + step(0.998, hash(floor(q * 80.0))) * 1.2, cover);
+}
+
+vec3 stoneColor(vec3 q, vec3 a, vec3 b) {
+  vec3 s = q * vec3(2.0, 4.0, 2.0);
+  s.x += floor(s.y) * 0.5;
+  s.z += floor(s.y) * 0.5;
+  vec3 f = abs(fract(s) - 0.5);
+  float mortar = smoothstep(0.44, 0.48, max(f.y, min(f.x, f.z)));
+  return mix(a * (0.8 + 0.4 * hash(floor(s))), b, mortar);
 }
 
 // Colour by height and slope: color2 low, color on steep or high ground, snow on high flat ground.
@@ -437,7 +536,7 @@ export function compile(input, options = {}) {
   const hazeColor = haze.color ? rgb(haze.color) : 'mix(' + rgb(sky.horizon) + ', ' + rgb(sky.glow) + ', 0.5)';
 
   const map = objects.length
-    ? objects.map((o, i) => '  { vec3 q = ' + local(o) + ';\n    float d = ' + distance(o) + ';\n    if (d < best.x) best = vec2(d, ' + num(i) + '); }').join('\n')
+    ? objects.map((o, i) => '  { vec3 q = ' + local(o) + ';\n    float d = ' + distance(o) + ';\n    ' + join(o, i) + ' }').join('\n')
     : '';
   const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o), o.shape === 'terrain' ? o.params.height : 2) + '\n  }').join('\n');
 
@@ -608,7 +707,7 @@ MAIN_HERE`;
 }
 
 // The scene format in words, for the AI: built from DEFAULTS / SHAPES / PATTERNS so it never drifts from the code.
-export function sceneFormat() {
+export function sceneFormat(example = null) {
   const shapes = Object.entries(SHAPES).map(([name, p]) => name + ' (' + Object.entries(p).map(([k, v]) => k + ' ' + JSON.stringify(v)).join(', ') + ')');
   return [
     'A scene is one JSON object. Y is up, units are metres, the ground is at y = 0. Every key is optional; these are the defaults:',
@@ -618,6 +717,11 @@ export function sceneFormat() {
     'terrain is mountains: size = half its width, centred on position, height = the peaks; place it behind other things (e.g. position [0,0,-15], size 14) or around them. mesh draws a bank object by its name in "mesh" (only names from the bank list), size = its largest width.',
     'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
     'ground.material is a material too. The camera looks from camera.position at camera.target with camera.fov degrees.',
+    'Building things from parts: every object also takes op (' + OPS.join(', ') + '; default add). smooth melts the object into the objects before it in the list over blend metres (organic forms, snowdrifts, rocks). cut carves the object out of everything before it and draws nothing itself: windows, doors, arches, crenellation notches, hollows (put cuts right after what they cut, and keep them small so they do not cut the terrain). intersect keeps only the overlap with what came before. repeat {count [nx,ny,nz], spacing [sx,sy,sz]} draws a grid of copies centred on the object (fences, rows of windows, battlements, columns, stairs); ring {count, radius} draws count copies in a circle around the object\'s own Y axis (towers around a keep, standing stones, petals); rotation turns the whole ring. A copy costs nothing extra, so use them instead of many objects.',
+    'terrain also takes style: ' + TERRAIN_STYLES.join(', ') + '. coast = cliffs running along x through the terrain\'s position, land on the −z side at the given height, open in front (+z) for water: put buildings on top at y ≈ height and z a few metres behind position. plateau = a flat-topped mesa, dunes = sand ridges, hills = soft and low.',
+    'Patterns ice (color tint, color2 cracks; add reflect 0.3, shine 160, a little glow), snow (color = the surface underneath, color2 = snow; snow settles on surfaces facing up: rocks, roofs, ledges) and stone (color blocks, color2 mortar; walls, towers) are made for buildings and winter scenes.',
+    'Look carefully at sizes: buildings are made of several parts (walls, towers, roofs, cuts) in metres, with the camera far enough away to see the whole subject and some of its setting (about 2 to 3 times the subject\'s size away).',
+    ...(example ? ['A well-built example scene (an ice castle on a sea cliff) to learn the scale and the parts from:', JSON.stringify(example)] : []),
   ].join('\n');
 }
 
