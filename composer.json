@@ -1,5 +1,5 @@
 {
-    "name": "example/xe-shader",
+    "name": "acidtumbleweed/xe-shader",
     "description": "A GLSL shader playground for the desktop, built with phpxe and phpxe-desktop.",
     "type": "project",
     "license": "MIT",

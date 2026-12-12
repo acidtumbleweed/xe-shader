@@ -1,5 +1,5 @@
 {
-    "id": "com.example.xeshader",
+    "id": "com.acidtumbleweed.xeshader",
     "name": "xe-shader",
     "version": "0.1.0",
     "description": "A GLSL shader playground: write vertex and fragment shaders and see them run.",

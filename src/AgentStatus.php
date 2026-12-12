@@ -10,7 +10,7 @@ require_once __DIR__ . '/XeAgent.php';
 /** xe-shader's link to xe-agent: connects, and tells the page the state to show in its corner. */
 final class AgentStatus
 {
-    private const APP_ID = 'com.example.xeshader';
+    private const APP_ID = 'com.acidtumbleweed.xeshader';
 
     private ?XeAgent $ai = null;
     private ?string $status = null;
