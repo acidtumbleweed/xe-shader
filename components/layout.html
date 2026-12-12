@@ -5,12 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{title}</title>
     <link rel="stylesheet" href="/app.css">
-    <script src="/renderer.js" defer></script>
+    <script type="module" src="{script}"></script>
 </head>
-<body>
+<body data-page="{page}">
     <header class="toolbar">
-        <span class="app-name">xe-shader</span>
-        <span class="renderer" id="renderer"></span>
+        <span class="app-name">{title}</span>
         <children slot="tools" />
     </header>
     <children />

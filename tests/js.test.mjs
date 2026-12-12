@@ -1,0 +1,94 @@
+// The browser code that doesn't need a page: node tests/js.test.mjs
+import assert from 'node:assert/strict';
+import { highlight, errorLines } from '../public/js/glsl.js';
+import { objTriangles, modelToObj, CUBE_OBJ } from '../public/js/obj.js';
+import { Resolution } from '../public/js/resolution.js';
+import { findShaders } from '../public/js/chat.js';
+import { EXAMPLES } from '../public/js/examples.js';
+import { PRESETS } from '../public/js/object-presets.js';
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log('ok   ' + name);
+}
+
+test('highlighting escapes markup and leaves comments alone', () => {
+  const out = highlight('float a = 1.0; // if <b>\n#define X 2');
+  assert.ok(out.includes('<span class="hl-type">float</span>'));
+  assert.ok(out.includes('<span class="hl-comment">// if &lt;b&gt;</span>'));
+  assert.ok(out.includes('<span class="hl-preproc">#define X 2</span>'));
+  assert.ok(!out.includes('<b>'));
+});
+
+test('error lines come from the compile log', () => {
+  assert.deepEqual(errorLines("ERROR: 0:8: 'foo' : syntax error\nERROR: 0:12: x"), [8, 12]);
+  assert.deepEqual(errorLines(''), []);
+});
+
+test('OBJ: quads become two triangles, bad indices are named', () => {
+  assert.equal(objTriangles(CUBE_OBJ).length, 6 * 2 * 3 * 3);
+  assert.throws(() => objTriangles('v 0 0 0\nf 1 2 3'), /vertex 2/);
+  const obj = modelToObj({ vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[1, 2, 3]] });
+  assert.equal(objTriangles(obj).length, 9);
+  assert.throws(() => modelToObj({ vertices: [[0, 0]], faces: [] }), /three numbers/);
+});
+
+test('every object preset makes a valid model', () => {
+  for (const p of PRESETS) modelToObj(new Function(p.script)());
+});
+
+test('resolution: a fixed share is that share of the screen', () => {
+  const r = new Resolution(0.5);
+  assert.equal(r.ratio(2560, 1440, 2), 1);
+});
+
+test('resolution: auto starts near 2 megapixels on a big screen, never above the screen', () => {
+  const r = new Resolution('auto');
+  const ratio = r.ratio(2560, 1440, 2);
+  assert.ok(Math.abs(2560 * 1440 * ratio * ratio - 2_000_000) < 1000);
+  assert.equal(r.ratio(400, 300, 1), 1);
+});
+
+test('resolution: late frames lower it, smooth frames bring it back up, a too-slow size waits', () => {
+  const r = new Resolution('auto');
+  const [w, h, dpr] = [2560, 1440, 2];
+  let now = 0;
+  const run = (ms, frames) => {
+    for (let i = 0; i < frames; i++) {
+      now += ms;
+      r.frame(ms, now, w, h, dpr);
+    }
+  };
+  run(16.7, 60);                         // learn the display
+  const start = r.ratio(w, h, dpr);
+  run(50, 36);                           // about one window at 20 fps
+  const low = r.ratio(w, h, dpr);
+  assert.ok(low < start * 0.8, 'lowered');
+  run(16.7, 600);                        // 10 s smooth: comes back up, but not past the size that was too slow
+  const back = r.ratio(w, h, dpr);
+  assert.ok(back > low, 'raised');
+  assert.ok(back <= start * 0.96, 'not past the slow size yet');
+  run(16.7, 1800);                       // 30 s later the ceiling has expired
+  assert.ok(r.ratio(w, h, dpr) > back);
+});
+
+test('resolution: a long pause says nothing', () => {
+  const r = new Resolution('auto');
+  const before = r.ratio(1920, 1080, 1);
+  for (let i = 0; i < 100; i++) r.frame(5000, i * 5000, 1920, 1080, 1);
+  assert.equal(r.ratio(1920, 1080, 1), before);
+});
+
+test('chat: shader blocks are found by stage, an unclosed one runs to the end', () => {
+  const s = findShaders('Fixed.\n```glsl fragment\nvoid main(){}\n```\n```glsl vertex\nattribute vec2 position;');
+  assert.equal(s.fragment, 'void main(){}\n');
+  assert.ok(s.vertex.startsWith('attribute'));
+});
+
+test('examples have both stages', () => {
+  for (const e of EXAMPLES) assert.ok(e.vertex.includes('main') && e.fragment.includes('main'), e.name);
+});
+
+console.log('\n' + passed + ' passed');

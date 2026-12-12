@@ -1,4 +1,7 @@
-<div class="code-wrap" {...rest}>
-    <pre class="code-highlight" aria-hidden="true"><code></code></pre>
-    <textarea class="code-editor" spellcheck="false"></textarea>
+<div class="code" {...rest}>
+    <pre class="code-gutter" aria-hidden="true"></pre>
+    <div class="code-main">
+        <pre class="code-layer" aria-hidden="true"><code></code></pre>
+        <textarea class="code-input" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="{label}"></textarea>
+    </div>
 </div>

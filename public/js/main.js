@@ -1,0 +1,250 @@
+// The main window: the stage, the editor panel (shaders, textures, AI), the Bank and Tools sheets.
+
+import { $, $$, el, status, store, tabs } from './dom.js';
+import { Renderer } from './renderer.js';
+import { MODES } from './resolution.js';
+import { CodeEditor } from './editor.js';
+import { EXAMPLES } from './examples.js';
+import { Channels, CHANNEL_COUNT } from './channels.js';
+import { setupBank } from './bank.js';
+import { setupChat } from './chat.js';
+import { openTool } from './windows.js';
+
+const LIVE_DELAY = 600;
+
+const workspace = $('#workspace');
+const renderer = new Renderer($('#surface'), { onStats: showStats });
+if (!renderer.ok) {
+  $('.stage').replaceChildren(el('p', { class: 'stage-note warn' }, 'WebGL is not available on this computer, so shaders cannot be drawn.'));
+}
+
+// The device, with a warning when it is software rendering (no GPU: everything will be slow).
+if (renderer.ok) {
+  const name = renderer.deviceName();
+  const software = /llvmpipe|swiftshader|software/i.test(name);
+  const device = $('#device');
+  device.textContent = software ? name + ': software rendering, not the GPU' : name;
+  device.title = 'Graphics device: ' + name;
+  device.classList.toggle('warn', software);
+}
+
+function showStats({ fps, width, height, share }) {
+  const pct = Math.round(share * 100);
+  $('#stats').textContent = fps + ' fps · ' + width + '×' + height + (pct === 100 ? '' : ' (' + pct + '%)');
+}
+
+// Resolution menu.
+const quality = $('#quality');
+for (const [value, label] of MODES) quality.append(el('option', { value: String(value) }, label));
+quality.value = store.get('xe-shader.quality', 'auto');
+if (!quality.value) quality.value = 'auto';
+quality.addEventListener('change', () => {
+  store.set('xe-shader.quality', quality.value);
+  renderer.ok && renderer.setQuality(quality.value === 'auto' ? 'auto' : Number(quality.value));
+});
+if (renderer.ok) renderer.setQuality(quality.value === 'auto' ? 'auto' : Number(quality.value));
+
+// Editors. The text is kept between runs.
+let liveTimer = 0;
+const onChange = () => {
+  store.set('xe-shader.source', JSON.stringify({ vertex: vertex.value, fragment: fragment.value }));
+  if ($('#auto-run').checked) {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(run, LIVE_DELAY);
+  }
+};
+const fragment = new CodeEditor($('#fragment-source'), { onRun: run, onChange });
+const vertex = new CodeEditor($('#vertex-source'), { onRun: run, onChange });
+
+export const editors = {
+  get: () => ({ vertex: vertex.value, fragment: fragment.value }),
+  // Puts shaders in the editors (a missing stage is left as it is) and runs them.
+  set({ vertex: v, fragment: f }) {
+    if (typeof v === 'string') vertex.value = v;
+    if (typeof f === 'string') fragment.value = f;
+    onChange();
+    return run();
+  },
+};
+
+function run() {
+  if (!renderer.ok) return false;
+  clearTimeout(liveTimer);
+  const result = renderer.build(vertex.value, fragment.value);
+  $('#vertex-error').textContent = result.vertexError;
+  $('#fragment-error').textContent = result.fragmentError;
+  vertex.markErrors(result.vertexError);
+  fragment.markErrors(result.fragmentError);
+  $('#stage-error').hidden = result.ok;
+  return result.ok;
+}
+$('#run').addEventListener('click', run);
+
+const live = $('#auto-run');
+live.checked = store.get('xe-shader.live', '0') === '1';
+live.addEventListener('change', () => store.set('xe-shader.live', live.checked ? '1' : '0'));
+
+// Examples menu.
+const examples = $('#examples');
+examples.append(el('option', { value: '' }, 'Examples…'));
+EXAMPLES.forEach((ex, i) => examples.append(el('option', { value: String(i) }, ex.name)));
+examples.addEventListener('change', () => {
+  const ex = EXAMPLES[Number(examples.value)];
+  examples.value = '';
+  if (ex) editors.set(ex);
+});
+
+let saved = null;
+try {
+  saved = JSON.parse(store.get('xe-shader.source', 'null'));
+} catch (error) {
+  saved = null;
+}
+const start = saved && typeof saved.vertex === 'string' ? saved : EXAMPLES[0];
+vertex.value = start.vertex;
+fragment.value = start.fragment;
+run();
+
+// Panel: tabs, show/hide, width.
+tabs($('#editor-tabs'), $('#editor-panel'), 'xe-shader.tab');
+const toggle = $('#editor-toggle');
+function setPanel(open) {
+  workspace.classList.toggle('no-panel', !open);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.classList.toggle('primary', open);
+  store.set('xe-shader.panel', open ? '1' : '0');
+}
+setPanel(store.get('xe-shader.panel', '1') === '1');
+toggle.addEventListener('click', () => setPanel(workspace.classList.contains('no-panel')));
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+    e.preventDefault();
+    setPanel(workspace.classList.contains('no-panel'));
+  }
+});
+
+const splitter = $('#splitter');
+function setWidth(px) {
+  const w = Math.round(Math.min(Math.max(px, 300), window.innerWidth - 240));
+  document.documentElement.style.setProperty('--panel-width', w + 'px');
+  return w;
+}
+const savedWidth = Number(store.get('xe-shader.panel-width', '0'));
+if (savedWidth) setWidth(savedWidth);
+splitter.addEventListener('pointerdown', (e) => {
+  splitter.setPointerCapture(e.pointerId);
+  splitter.classList.add('dragging');
+  const move = (ev) => store.set('xe-shader.panel-width', setWidth(window.innerWidth - ev.clientX));
+  const up = () => {
+    splitter.classList.remove('dragging');
+    splitter.removeEventListener('pointermove', move);
+    splitter.removeEventListener('pointerup', up);
+  };
+  splitter.addEventListener('pointermove', move);
+  splitter.addEventListener('pointerup', up);
+});
+splitter.addEventListener('keydown', (e) => {
+  const now = $('#editor-panel').getBoundingClientRect().width;
+  if (e.key === 'ArrowLeft') store.set('xe-shader.panel-width', setWidth(now + 24));
+  if (e.key === 'ArrowRight') store.set('xe-shader.panel-width', setWidth(now - 24));
+});
+
+// Textures tab.
+const channels = new Channels(renderer);
+const setTextureStatus = status($('#texture-status'));
+
+function renderChannels() {
+  const list = $('#channels');
+  list.replaceChildren();
+  for (let c = 0; c < CHANNEL_COUNT; c++) {
+    const record = channels.chosen[c];
+    const select = el('select', { class: 'select small', 'aria-label': 'Texture in iChannel' + c },
+      el('option', { value: '' }, 'Empty'),
+      channels.list.map((r) => el('option', { value: r.id, selected: !!(record && record.id === r.id) }, r.name)));
+    select.addEventListener('change', () => {
+      channels.choose(c, channels.list.find((r) => r.id === select.value) || null).catch((err) => setTextureStatus(err.message, 'error'));
+    });
+    list.append(el('li', {},
+      record ? el('img', { src: '/textures/' + record.id, alt: '' }) : el('span', { class: 'empty-thumb' }),
+      el('div', { class: 'col' }, el('strong', { class: 'mono' }, 'iChannel' + c), select)));
+  }
+
+  const library = $('#texture-library');
+  library.replaceChildren();
+  if (channels.list.length === 0) library.append(el('li', { class: 'empty' }, 'No textures saved yet.'));
+  for (const record of channels.list) {
+    library.append(el('li', {},
+      el('img', { src: '/textures/' + record.id, alt: '', loading: 'lazy' }),
+      el('span', { class: 'name', title: record.name }, record.name),
+      el('span', { class: 'meta' }, record.width + '×' + record.height),
+      el('button', {
+        type: 'button', class: 'button small danger',
+        onclick: async () => {
+          if (!confirm('Delete the texture ' + record.name + '? Shaders that used it keep running without it.')) return;
+          try {
+            await channels.delete(record);
+            setTextureStatus('Deleted ' + record.name + '.');
+          } catch (err) {
+            setTextureStatus(err.message, 'error');
+          }
+        },
+      }, 'Delete')));
+  }
+}
+channels.addEventListener('change', renderChannels);
+
+$('#texture-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  setTextureStatus('Saving ' + file.name + '…');
+  try {
+    const record = await channels.add(file);
+    // The new texture goes in the first empty channel (or iChannel0).
+    const free = channels.chosen.findIndex((r) => r === null);
+    await channels.choose(free < 0 ? 0 : free, record);
+    setTextureStatus('Saved ' + record.name + ' in iChannel' + (free < 0 ? 0 : free) + '.', 'ok');
+  } catch (err) {
+    setTextureStatus(err.message, 'error');
+  }
+});
+
+if (renderer.ok) {
+  channels.load().catch((err) => setTextureStatus(err.message, 'error'));
+}
+
+// Sheets: the Bank and Tools cover the window, so the shader stops drawing while one is open.
+function sheet(node, opener, onOpen) {
+  const open = () => {
+    node.hidden = false;
+    renderer.ok && renderer.setPaused(true);
+    if (onOpen) onOpen();
+    const first = node.querySelector('[data-close]');
+    if (first) first.focus();
+  };
+  const close = () => {
+    node.hidden = true;
+    renderer.ok && renderer.setPaused(false);
+    opener.focus();
+  };
+  opener.addEventListener('click', open);
+  $$('[data-close]', node).forEach((b) => b.addEventListener('click', close));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !node.hidden) close();
+  });
+  return { open, close };
+}
+
+const bank = setupBank({ editors, channels, close: () => bankSheet.close() });
+const bankSheet = sheet($('#bank-screen'), $('#bank-open'), bank.refresh);
+tabs($('#bank-tabs'), $('#bank-screen'), 'xe-shader.bank-tab');
+sheet($('#tools-screen'), $('#tools-open'));
+$$('[data-open-tool]').forEach((link) => link.addEventListener('click', (e) => {
+  e.preventDefault();
+  openTool(link.dataset.openTool);
+}));
+
+setupChat({ editors, channels });
+
+// Nothing to draw while the window is hidden; requestAnimationFrame already stops, this keeps the clock honest.
+document.addEventListener('visibilitychange', () => renderer.ok && renderer.setPaused(document.hidden || !$('#bank-screen').hidden || !$('#tools-screen').hidden));

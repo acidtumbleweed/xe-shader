@@ -2,32 +2,51 @@
     "id": "com.example.xeshader",
     "name": "xe-shader",
     "version": "0.1.0",
-    "description": "A desktop app built with phpxe.",
+    "description": "A GLSL shader playground: write vertex and fragment shaders and see them run.",
     "docroot": "public",
     "entry": "public/index.php",
     "php": {
         "version": ">=8.2",
-        "extensions": ["json"]
+        "extensions": [
+            "json"
+        ]
     },
     "window": {
-        "width": 960,
-        "height": 680,
-        "minWidth": 520,
-        "minHeight": 400,
+        "width": 1280,
+        "height": 800,
+        "minWidth": 640,
+        "minHeight": 420,
         "icon": "icon.png",
-        "background": "#f6f4ef"
+        "background": "#07070b"
     },
     "build": {
         "mode": "bundled",
-        "before": ["vendor/bin/phpxe build pages build --config=phpxe.json --format=php"],
-        "exclude": ["*.md", "tests/", "pages/", "composer.lock"]
+        "before": [
+            "vendor/bin/phpxe build pages build --config=phpxe.json --format=php"
+        ],
+        "exclude": [
+            "*.md",
+            "tests/",
+            "pages/",
+            "composer.lock",
+            "storage/"
+        ]
     },
     "dev": {
-        "watch": ["pages", "components", "src", "public"],
-        "run": ["vendor/bin/phpxe build pages build --config=phpxe.json --format=php"]
+        "watch": [
+            "pages",
+            "components",
+            "src",
+            "public"
+        ],
+        "run": [
+            "vendor/bin/phpxe build pages build --config=phpxe.json --format=php"
+        ]
     },
     "install": {
         "prompt": false,
-        "categories": ["Utility"]
+        "categories": [
+            "Utility"
+        ]
     }
 }

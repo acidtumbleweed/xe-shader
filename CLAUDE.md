@@ -1,0 +1,21 @@
+# xe-shader: notes for Claude
+
+A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templates (pages/, components/ → build/ by
+`composer build`), plain ES modules in public/js (no build step, no packages), JSON files for saved things.
+
+- **Performance is the point of the renderer.** The canvas covers only the stage (never under the panel), is opaque
+  and has no multisampling; its drawing-buffer size comes from `Resolution` (Auto keeps the frame rate by pixel budget,
+  with a ceiling after a slow size; fixed shares otherwise). Nothing draws while a sheet covers the stage
+  (`setPaused`) and tool windows never load the renderer. Channel textures are cover-fitted to the stage's *shape*
+  (refit on aspect change only, ≤ 2048 px), not its size. Keep per-frame work to uniforms + one draw call.
+- What a program draws follows its vertex attributes (`position` quad, `position`+`blade` grass, `model` object with
+  `transform`); uniforms in README. A new uniform = `Renderer.use()` + `draw()` + README + `Chat::SYSTEM`.
+- Text from saved things or the AI goes in with textContent (`dom.js` `el()`); only the GLSL highlighter builds markup,
+  from escaped text.
+- Server: every request in `XeShader\App` (the API list at its top). Saved lists go through `Storage::Update` (lock +
+  temp file + rename); names through `Storage::Name`; data folder = phpxe-desktop's, else storage/, `XESHADER_DATA`
+  overrides. No mbstring (the bundled PHP may lack it).
+- Tool windows (/tools/<name>) get a saved thing through localStorage (`windows.js` `openTool(name, record)` /
+  `takeHandovers`).
+- Tests (keep green): `php tests/run.php` and `node tests/js.test.mjs`. Browser: the README's php -S line + Playwright
+  (headless Chromium is software WebGL: compare frame rates, don't trust absolute ones).

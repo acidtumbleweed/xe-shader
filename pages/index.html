@@ -1,173 +1,117 @@
-<layout title="xe-shader">
+<layout title="xe-shader" page="main" script="/js/main.js">
     <slot name="tools">
+        <span class="spacer"></span>
+        <label class="stat" title="How many pixels the shader renders. Auto lowers it when frames come late and raises it when there is room.">
+            Resolution
+            <select id="quality" class="select small"></select>
+        </label>
+        <span class="stat mono" id="stats" title="Frames per second and the size the shader renders at">-- fps</span>
         <agent-status state="{agent[state]}" label="{agent[label]}" />
         <button type="button" class="button" id="bank-open">Bank</button>
         <button type="button" class="button" id="tools-open">Tools</button>
-        <span class="fps" id="fps">-- fps</span>
-        <button type="button" class="button" id="editor-toggle" aria-expanded="true" aria-controls="editor-panel">Hide editor</button>
+        <button type="button" class="button" id="editor-toggle" aria-expanded="true" aria-controls="editor-panel" title="Show or hide the editor (Ctrl+E)">Editor</button>
     </slot>
-    <canvas id="surface"></canvas>
-    <editor-panel>
-        <div class="field" style="flex-direction: row; gap: var(--space-2)">
-            <button type="button" class="button" data-tab="shaders" aria-pressed="true">Shaders</button>
-            <button type="button" class="button" data-tab="textures" aria-pressed="false">Textures</button>
-            <button type="button" class="button" data-tab="ai" aria-pressed="false">AI</button>
-        </div>
-        <section data-section="shaders">
-            <div class="field" style="margin-bottom: var(--space-4)">
-                <h3 class="field-label">Fragment shader</h3>
-                <code-editor id="fragment-source" placeholder="Write a GLSL fragment shader here"></code-editor>
-                <pre class="shader-error" id="fragment-error"></pre>
-            </div>
-            <div class="field">
-                <h3 class="field-label">Vertex shader</h3>
-                <code-editor id="vertex-source" placeholder="Write a GLSL vertex shader here"></code-editor>
-                <pre class="shader-error" id="vertex-error"></pre>
-            </div>
+
+    <main class="workspace" id="workspace">
+        <section class="stage" aria-label="Render surface">
+            <canvas id="surface"></canvas>
+            <p class="stage-note" id="device"></p>
+            <p class="stage-error" id="stage-error" hidden>The shader has errors: the last one that worked is still running.</p>
         </section>
-        <section data-section="textures" hidden>
-            <div class="field" style="margin-bottom: var(--space-4)">
-                <h3 class="field-label">Channel</h3>
-                <select id="texture-channel">
-                    <option value="0">iChannel0</option>
-                    <option value="1">iChannel1</option>
-                    <option value="2">iChannel2</option>
-                    <option value="3">iChannel3</option>
-                </select>
-                <ul id="texture-slots" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2)"></ul>
-            </div>
-            <div class="field" style="margin-bottom: var(--space-4)">
-                <h3 class="field-label">Add a texture</h3>
-                <input type="file" id="texture-file" accept="image/png,image/jpeg">
-                <img id="texture-preview" alt="" hidden style="max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-lg)">
-                <p class="field-label" id="texture-status"></p>
-            </div>
-            <div class="field">
-                <h3 class="field-label">Saved textures</h3>
-                <ul id="texture-library" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2)"></ul>
-            </div>
-        </section>
-        <section data-section="ai" hidden>
-            <div class="chat">
-                <div class="chat-log" id="chat-log"></div>
+        <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the editor" tabindex="0"></div>
+        <aside class="panel" id="editor-panel">
+            <nav class="tabs" role="tablist" id="editor-tabs">
+                <button type="button" role="tab" data-tab="shaders">Shaders</button>
+                <button type="button" role="tab" data-tab="textures">Textures</button>
+                <button type="button" role="tab" data-tab="ai">AI</button>
+            </nav>
+
+            <section class="panel-body shaders" data-panel="shaders">
+                <div class="row">
+                    <select id="examples" class="select" aria-label="Start from an example"></select>
+                    <span class="spacer"></span>
+                    <label class="check" title="Recompile a moment after you stop typing"><input type="checkbox" id="auto-run"> Live</label>
+                    <button type="button" class="button primary" id="run" title="Recompile (Ctrl+Enter)">Run</button>
+                </div>
+                <div class="editor-block grow">
+                    <h3 class="label">Fragment shader</h3>
+                    <code-editor id="fragment-source" label="Fragment shader" />
+                    <pre class="shader-error" id="fragment-error"></pre>
+                </div>
+                <div class="editor-block">
+                    <h3 class="label">Vertex shader</h3>
+                    <code-editor id="vertex-source" label="Vertex shader" />
+                    <pre class="shader-error" id="vertex-error"></pre>
+                </div>
+            </section>
+
+            <section class="panel-body" data-panel="textures" hidden>
+                <h3 class="label">Channels</h3>
+                <p class="hint">A fragment shader reads a channel with <code>uniform sampler2D iChannel0</code> and <code>texture2D(iChannel0, gl_FragCoord.xy / resolution)</code>.</p>
+                <ul class="channels" id="channels"></ul>
+                <h3 class="label">Saved textures</h3>
+                <label class="button file">Add a PNG or JPEG… <input type="file" id="texture-file" accept="image/png,image/jpeg" hidden></label>
+                <p class="status" id="texture-status"></p>
+                <ul class="items" id="texture-library"></ul>
+            </section>
+
+            <section class="panel-body chat" data-panel="ai" hidden>
+                <div class="chat-log" id="chat-log">
+                    <p class="hint">Ask why a shader doesn't work, or describe one to write. Shaders in the answer go straight into the editors.</p>
+                </div>
                 <form class="chat-form" id="chat-form">
-                    <textarea id="chat-input" rows="3" placeholder="Ask why the shader in the editor does not work"></textarea>
-                    <button type="submit" id="chat-send">Send</button>
+                    <textarea id="chat-input" rows="3" placeholder="Ask about the shader in the editor (Enter sends, Shift+Enter is a new line)"></textarea>
+                    <button type="submit" class="button primary" id="chat-send">Send</button>
                 </form>
+            </section>
+        </aside>
+    </main>
+
+    <div class="sheet" id="bank-screen" hidden>
+        <header class="sheet-head">
+            <h2>Bank</h2>
+            <nav class="tabs" role="tablist" id="bank-tabs">
+                <button type="button" role="tab" data-tab="shaders">Shaders</button>
+                <button type="button" role="tab" data-tab="objects">Objects</button>
+                <button type="button" role="tab" data-tab="materials">Materials</button>
+            </nav>
+            <button type="button" class="button" data-close>Close</button>
+        </header>
+        <div class="sheet-body">
+            <section data-panel="shaders">
+                <form class="row" id="bank-save-form">
+                    <input type="text" class="input grow" id="bank-name" placeholder="Name for the shaders in the editor" maxlength="120">
+                    <button type="submit" class="button primary" id="bank-save">Save to bank</button>
+                </form>
+                <p class="status" id="bank-status"></p>
+                <ul class="items" id="bank-list"></ul>
+            </section>
+            <section data-panel="objects" hidden>
+                <p class="hint">Objects are made in Tools → Objects. Load opens one there.</p>
+                <p class="status" id="bank-object-status"></p>
+                <ul class="items" id="bank-object-list"></ul>
+            </section>
+            <section data-panel="materials" hidden>
+                <p class="hint">Materials are made in Tools → Materials. Load opens one there.</p>
+                <p class="status" id="bank-material-status"></p>
+                <ul class="items" id="bank-material-list"></ul>
+            </section>
+        </div>
+    </div>
+
+    <div class="sheet" id="tools-screen" hidden>
+        <header class="sheet-head">
+            <h2>Tools</h2>
+            <span class="spacer"></span>
+            <button type="button" class="button" data-close>Close</button>
+        </header>
+        <div class="sheet-body">
+            <p class="hint">Each generator opens in its own window.</p>
+            <div class="cards">
+                <a class="card" href="/tools/objects" data-open-tool="objects"><strong>Objects</strong><span>Scripts that make 3D shapes as OBJ files.</span></a>
+                <a class="card" href="/tools/materials" data-open-tool="materials"><strong>Materials</strong><span>Colour, shininess, glow and a texture, previewed on a sphere.</span></a>
+                <a class="card" href="/tools/textures" data-open-tool="textures"><strong>Textures</strong><span>Texture generators: still to come.</span></a>
             </div>
-        </section>
-    </editor-panel>
-    <div id="bank-screen" hidden style="position: fixed; inset: 0; z-index: 5; background: var(--bg)">
-        <div class="toolbar" style="position: static; box-shadow: none">
-            <span class="app-name">Bank</span>
-            <button type="button" class="button" data-bank-tab="shaders" aria-pressed="true">Shaders</button>
-            <button type="button" class="button" data-bank-tab="textures" aria-pressed="false">Textures</button>
-            <button type="button" class="button" data-bank-tab="objects" aria-pressed="false">Objects</button>
-            <button type="button" class="button" data-bank-tab="materials" aria-pressed="false">Materials</button>
-            <button type="button" class="button" id="bank-close" style="margin-left: auto">Close</button>
-        </div>
-        <div style="height: calc(100% - var(--toolbar-height)); overflow-y: auto; padding: var(--space-4)">
-            <section data-bank-section="shaders">
-                <div style="display: flex; flex-direction: column; gap: var(--space-4); max-width: 720px">
-                    <div class="field">
-                        <h3 class="field-label">Save the shaders in the editor</h3>
-                        <input type="text" id="bank-name" placeholder="Name for this shader">
-                        <button type="button" class="button" id="bank-save">Save to bank</button>
-                        <p class="field-label" id="bank-status"></p>
-                    </div>
-                    <div class="field">
-                        <h3 class="field-label">Saved shaders</h3>
-                        <ul id="bank-list" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2)"></ul>
-                    </div>
-                </div>
-            </section>
-            <section data-bank-section="textures" hidden>
-                <div class="field">
-                    <h3 class="field-label">Textures</h3>
-                    <p>Textures are still added in the Textures tab of the editor. Saved shaders keep the textures they used.</p>
-                </div>
-            </section>
-            <section data-bank-section="objects" hidden>
-                <div style="display: flex; flex-direction: column; gap: var(--space-4); max-width: 720px">
-                    <div class="field">
-                        <h3 class="field-label">Saved objects</h3>
-                        <p class="field-label" id="bank-object-status"></p>
-                        <ul id="bank-object-list" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2)"></ul>
-                    </div>
-                </div>
-            </section>
-            <section data-bank-section="materials" hidden>
-                <div style="display: flex; flex-direction: column; gap: var(--space-4); max-width: 720px">
-                    <div class="field">
-                        <h3 class="field-label">Saved materials</h3>
-                        <p class="field-label" id="bank-material-status"></p>
-                        <ul id="bank-material-list" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2)"></ul>
-                    </div>
-                </div>
-            </section>
         </div>
     </div>
-    <div id="tools-screen" hidden style="position: fixed; inset: 0; z-index: 5; background: var(--bg)">
-        <div class="toolbar" style="position: static; box-shadow: none">
-            <span class="app-name">Tools</span>
-            <button type="button" class="button" id="tools-close" style="margin-left: auto">Close</button>
-        </div>
-        <div style="height: calc(100% - var(--toolbar-height)); overflow-y: auto; padding: var(--space-4)">
-            <section>
-                <div style="display: flex; flex-direction: column; gap: var(--space-4); max-width: 720px">
-                    <div class="field" id="tools-links">
-                        <h3 class="field-label">Generators</h3>
-                        <p>Each generator opens in its own window.</p>
-                        <div style="display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start">
-                            <a class="button" href="/tools/textures" data-open-tool="textures">Textures</a>
-                            <a class="button" href="/tools/objects" data-open-tool="objects">Objects</a>
-                            <a class="button" href="/tools/materials" data-open-tool="materials">Materials</a>
-                        </div>
-                    </div>
-                    <div class="field" data-tool="textures">
-                        <h3 class="field-label">Generators: textures</h3>
-                        <p>Texture generators will be made here. There is nothing to show yet.</p>
-                    </div>
-                    <div class="field" data-tool="objects">
-                        <h3 class="field-label">Generators: objects</h3>
-                        <p>Each generator is a script that returns the vertices and faces of an OBJ file. Pick a preset, change its script if you want, then generate and save it to the bank.</p>
-                        <select id="object-preset" aria-label="Preset"></select>
-                        <input type="text" id="object-name" placeholder="Name for this object">
-                        <textarea id="object-script" rows="14" spellcheck="false" style="width: 100%; font-family: monospace"></textarea>
-                        <div style="display: flex; gap: var(--space-2)">
-                            <button type="button" class="button" id="object-generate">Generate</button>
-                            <button type="button" class="button" id="object-save">Save to bank</button>
-                        </div>
-                        <p class="field-label" id="object-status"></p>
-                        <canvas id="object-preview" width="300" height="300" aria-label="Preview of the object: drag to turn it" style="width: 300px; height: 300px; border: 1px solid var(--border); border-radius: var(--radius-lg); cursor: grab"></canvas>
-                        <pre id="object-output" style="max-height: 240px; overflow: auto; margin: 0; font-family: monospace; white-space: pre; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-2)"></pre>
-                    </div>
-                    <div class="field" data-tool="materials">
-                        <h3 class="field-label">Generators: materials</h3>
-                        <p>A material is a set of surface values that an object can use. The texture is optional: None uses the colour alone.</p>
-                        <select id="material-preset" aria-label="Preset"></select>
-                        <input type="text" id="material-name" placeholder="Name for this material">
-                        <div style="display: flex; gap: var(--space-4); align-items: flex-start; flex-wrap: wrap">
-                            <canvas id="material-preview" width="200" height="200" style="width: 200px; height: 200px"></canvas>
-                            <div style="display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px">
-                                <label class="field-label">Base colour <input type="color" id="material-color" value="#808080"></label>
-                                <label class="field-label">Shininess <input type="range" id="material-shininess" min="1" max="128" step="1" value="4"></label>
-                                <label class="field-label">Glow <input type="range" id="material-glow" min="0" max="1" step="0.05" value="0"></label>
-                                <label class="field-label">Texture <select id="material-texture"></select></label>
-                            </div>
-                        </div>
-                        <button type="button" class="button" id="material-save">Save to bank</button>
-                        <p class="field-label" id="material-status"></p>
-                    </div>
-                </div>
-            </section>
-        </div>
-    </div>
-    <script src="/app.js" defer></script>
-    <script src="/textures.js" defer></script>
-    <script src="/chat.js" defer></script>
-    <script src="/bank.js" defer></script>
-    <script src="/tools.js" defer></script>
-    <script src="/objects.js" defer></script>
-    <script src="/materials.js" defer></script>
 </layout>

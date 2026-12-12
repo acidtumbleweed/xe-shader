@@ -1,6 +1,5 @@
-<div class="agent-status {state}">
-    <span>{label}</span>
-    <form method="post" action="/agent/connect">
-        <button type="submit">Connect</button>
-    </form>
-</div>
+<form class="agent-status {state}" method="post" action="/agent/connect" title="{label}">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="agent-label">{label}</span>
+    <button type="submit" class="button small">Connect</button>
+</form>
