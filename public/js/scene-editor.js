@@ -70,7 +70,7 @@ const WORLD = [
 
 const PARAM_RANGES = {
   radius: [0.05, 20, 0.05], thickness: [0.01, 5, 0.01], height: [0.05, 40, 0.05], size: [0.05, 40, 0.05], round: [0, 2, 0.01],
-  roughness: [0.2, 0.8, 0.01], seed: [0, 100, 1],
+  roughness: [0.2, 0.8, 0.01], seed: [0, 100, 1], power: [2, 16, 0.1], iterations: [1, 12, 1],
 };
 
 function objectFields(shape, meshNames = []) {

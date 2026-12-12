@@ -15,6 +15,9 @@ export const SHAPES = {
   octahedron: { radius: 1 },
   terrain: { size: 8, height: 3, roughness: 0.5, seed: 1 },
   mesh: { size: 2 },
+  mandelbulb: { size: 2.4, power: 8, iterations: 8 },
+  menger: { size: 2, iterations: 4 },
+  sierpinski: { size: 2, iterations: 8 },
 };
 
 export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude', 'ice', 'snow', 'stone'];
@@ -145,8 +148,8 @@ export function normalize(input) {
     const shape = SHAPES[o.shape];
     const params = {};
     for (const [key, def] of Object.entries(shape)) {
-      const low = key === 'round' || key === 'seed' ? 0 : 0.001;
-      const high = key === 'roughness' ? 0.9 : key === 'seed' ? 1000 : 100;
+      const low = key === 'round' || key === 'seed' ? 0 : key === 'power' ? 2 : key === 'iterations' ? 1 : 0.001;
+      const high = key === 'roughness' ? 0.9 : key === 'seed' ? 1000 : key === 'iterations' ? 12 : key === 'power' ? 16 : 100;
       params[key] = Array.isArray(def) ? vec3(o[key], def, 100).map((v) => Math.max(0.001, v)) : number(o[key], def, low, high);
     }
     if (o.op !== undefined && !OPS.includes(o.op)) problems.push(where + ': no op "' + o.op + '" (' + OPS.join(', ') + ').');
@@ -228,6 +231,9 @@ function distance(o) {
     pyramid: () => 'sdPyramid(q / ' + num(p.size) + ', ' + num(p.height / p.size) + ') * ' + num(p.size),
     octahedron: () => 'sdOctahedron(q, ' + num(p.radius) + ')',
     terrain: () => 'sdTerrain(q, ' + [p.size, p.height, p.roughness, p.seed, TERRAIN_STYLES.indexOf(o.style)].map(num).join(', ') + ')',
+    mandelbulb: () => 'sdMandelbulb(q / ' + num(p.size / 2.3) + ', ' + num(p.power) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2.3),
+    menger: () => 'sdMenger(q / ' + num(p.size / 2) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2),
+    sierpinski: () => 'sdSierpinski(q / ' + num(p.size / 2) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2),
     mesh: () => (o.volume >= 0 ? 'sdMesh(iVolume' + o.volume + ', q / ' + num(p.size / 2) + ') * ' + num(p.size / 2) : 'sdBox(q, ' + v3([p.size / 2, p.size / 2, p.size / 2]) + ', 0.0)'),
   }[o.shape]();
   return o.scale === 1 ? call : '(' + call + ') * ' + num(o.scale);
@@ -351,6 +357,52 @@ float sdPyramid(vec3 p, float h) {
 float sdOctahedron(vec3 p, float s) {
   p = abs(p);
   return (p.x + p.y + p.z - s) * 0.57735027;
+}
+
+// Fractals, each about 2 units wide at size 1: a Mandelbulb, a Menger sponge and a Sierpinski tetrahedron.
+float sdMandelbulb(vec3 p, float power, float iters) {
+  float bound = length(p) - 1.25;
+  if (bound > 0.1) return bound;
+  vec3 z = p;
+  float dr = 1.0;
+  float r = length(z);
+  for (int i = 0; i < 12; i++) {
+    if (float(i) >= iters || r > 2.0) break;
+    r = max(r, 1e-6);
+    float theta = acos(clamp(z.y / r, -1.0, 1.0)) * power;
+    float phi = atan(z.z, z.x) * power;
+    dr = pow(r, power - 1.0) * power * dr + 1.0;
+    z = pow(r, power) * vec3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi)) + p;
+    r = length(z);
+  }
+  return 0.5 * log(max(r, 1e-6)) * r / dr;
+}
+
+float sdMenger(vec3 p, float iters) {
+  float d = sdBox(p, vec3(1.0), 0.0);
+  float s = 1.0;
+  for (int m = 0; m < 12; m++) {
+    if (float(m) >= iters) break;
+    vec3 a = mod(p * s, 2.0) - 1.0;
+    s *= 3.0;
+    vec3 r = abs(1.0 - 3.0 * abs(a));
+    float c = (min(max(r.x, r.y), min(max(r.y, r.z), max(r.z, r.x))) - 1.0) / s;
+    d = max(d, c);
+  }
+  return d;
+}
+
+float sdSierpinski(vec3 z, float iters) {
+  float bound = length(z) - 1.8;
+  if (bound > 0.1) return bound;
+  for (int i = 0; i < 12; i++) {
+    if (float(i) >= iters) break;
+    if (z.x + z.y < 0.0) z.xy = -z.yx;
+    if (z.x + z.z < 0.0) z.xz = -z.zx;
+    if (z.y + z.z < 0.0) z.zy = -z.yz;
+    z = z * 2.0 - vec3(1.0);
+  }
+  return (length(z) - 1.5) * pow(2.0, -iters);
 }
 
 // Repeats: a grid of count copies spacing apart, centred (limited repetition), and count copies around Y at radius.
@@ -718,6 +770,7 @@ export function sceneFormat(example = null) {
     'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
     'ground.material is a material too. The camera looks from camera.position at camera.target with camera.fov degrees.',
     'Building things from parts: every object also takes op (' + OPS.join(', ') + '; default add). smooth melts the object into the objects before it in the list over blend metres (organic forms, snowdrifts, rocks). cut carves the object out of everything before it and draws nothing itself: windows, doors, arches, crenellation notches, hollows (put cuts right after what they cut, and keep them small so they do not cut the terrain). intersect keeps only the overlap with what came before. repeat {count [nx,ny,nz], spacing [sx,sy,sz]} draws a grid of copies centred on the object (fences, rows of windows, battlements, columns, stairs); ring {count, radius} draws count copies in a circle around the object\'s own Y axis (towers around a keep, standing stones, petals); rotation turns the whole ring. A copy costs nothing extra, so use them instead of many objects.',
+    'Fractals are shapes too: mandelbulb (power 2 to 16: 8 is the classic; iterations up to 12), menger (a sponge of cubes; iterations 1 to 5) and sierpinski (a tetrahedron of tetrahedra). size = their width. For a fractal scene make the fractal the subject: large in frame, often floating (position y about size/2 + a little), slow spin, a dark or simple sky, a glossy or glowing material (marble, rings or noise patterns, reflect and shine), quality.steps 250+, and repeat/ring or cut for more structure. Never answer with an empty scene.',
     'terrain also takes style: ' + TERRAIN_STYLES.join(', ') + '. coast = cliffs running along x through the terrain\'s position, land on the −z side at the given height, open in front (+z) for water: put buildings on top at y ≈ height and z a few metres behind position. plateau = a flat-topped mesa, dunes = sand ridges, hills = soft and low.',
     'Patterns ice (color tint, color2 cracks; add reflect 0.3, shine 160, a little glow), snow (color = the surface underneath, color2 = snow; snow settles on surfaces facing up: rocks, roofs, ledges) and stone (color blocks, color2 mortar; walls, towers) are made for buildings and winter scenes.',
     'Look carefully at sizes: buildings are made of several parts (walls, towers, roofs, cuts) in metres, with the camera far enough away to see the whole subject and some of its setting (about 2 to 3 times the subject\'s size away).',

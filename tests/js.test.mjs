@@ -193,6 +193,10 @@ test('scene parts: ops, copies, rings and terrain styles reach the GLSL; bad nam
   const plain = compile({ objects: [{ shape: 'sphere' }] });
   assert.ok(!plain.fragment.includes('repeatGrid(q') && !plain.fragment.includes('repeatRing(q'));
   assert.ok(sceneFormat({ objects: [] }).includes('example'));
+  const f = compile({ objects: [{ shape: 'mandelbulb', iterations: 40, power: 1 }, { shape: 'menger' }, { shape: 'sierpinski' }] });
+  assert.deepEqual(f.problems, []);
+  assert.ok(f.fragment.includes('sdMandelbulb(q / ') && f.fragment.includes(', 2.0, 12.0)') && f.fragment.includes('sdMenger(') && f.fragment.includes('sdSierpinski('));
+  assert.ok(sceneFormat().includes('mandelbulb'));
 });
 
 console.log('\n' + passed + ' passed');

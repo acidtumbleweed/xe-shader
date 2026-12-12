@@ -95,4 +95,19 @@ export const SCENE_PRESETS = [
       ],
     },
   },
+  {
+    name: 'Mandelbulb',
+    scene: {
+      camera: { position: [0, 3.2, 9.5], target: [0, 1.8, 0], fov: 40 },
+      sky: { top: '#05060f', horizon: '#2a1640', glow: '#ff7a4a', clouds: { amount: 0.15, scale: 1.2, color: '#5a3a7a', shade: '#140a20' } },
+      sun: { azimuth: 60, elevation: 25, color: '#ffe0c0', size: 0.6, strength: 1.8 },
+      haze: { density: 0.01, color: '#1a1030' },
+      ground: { enabled: false },
+      water: { enabled: true, height: 0, color: '#0a0818', reflect: 0.8, waves: 0.08, speed: 0.4 },
+      quality: { steps: 260, bounces: 2, shadows: true, distance: 80 },
+      objects: [
+        { name: 'Bulb', shape: 'mandelbulb', size: 2.8, power: 8, iterations: 8, position: [0, 1.9, 0], spin: 8, material: { pattern: 'marble', color: '#ffc890', color2: '#8a50d0', scale: 0.8, reflect: 0.3, shine: 96, glow: 0.05 } },
+      ],
+    },
+  },
 ];
