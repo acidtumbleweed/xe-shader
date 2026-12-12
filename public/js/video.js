@@ -1,11 +1,13 @@
 // Video export: the running program rendered frame by frame at a fixed time step (so a slow scene still plays at full
 // speed in the file), each frame a Still (samples smooth the edges and, spread over half a frame, blur motion),
-// encoded as H.264 by WebCodecs and written into an MP4 by mp4.js. The frames show on the stage as they are made.
+// encoded as H.264 (else VP9, which Linux's WebKitGTK usually has when H.264 isn't installed) by WebCodecs and written into an MP4 by mp4.js. The frames show on the stage as they are made.
 
 import { mp4 } from './mp4.js';
 
 // H.264 profiles and levels to try, best first: High 5.2 (4K at 60), 5.1, 4.0, Main 4.0, Baseline 3.1.
-const CODECS = ['avc1.640034', 'avc1.640033', 'avc1.640028', 'avc1.4d0028', 'avc1.42e01f'];
+// Then VP9 profile 0, 8 bits: levels 5.1, 4.1, 4.0, 3.1.
+const CODECS = ['avc1.640034', 'avc1.640033', 'avc1.640028', 'avc1.4d0028', 'avc1.42e01f',
+  'vp09.00.51.08', 'vp09.00.41.08', 'vp09.00.40.08', 'vp09.00.31.08'];
 
 export const canEncode = () => typeof window.VideoEncoder === 'function' && typeof window.VideoFrame === 'function';
 
@@ -19,15 +21,20 @@ export const even = (n) => Math.max(2, n - (n % 2));
 
 async function configFor(width, height, fps) {
   for (const codec of CODECS) {
-    const config = { codec, width, height, framerate: fps, bitrate: bitrate(width, height, fps), avc: { format: 'avc' } };
-    try {
-      const r = await VideoEncoder.isConfigSupported(config);
-      if (r.supported) return r.config;
-    } catch {
-      // try the next
+    // With the bit rate first; some encoders only take their own.
+    const base = { codec, width, height, framerate: fps };
+    if (codec.startsWith('avc1')) base.avc = { format: 'avc' };
+    for (const config of [{ ...base, bitrate: bitrate(width, height, fps) }, base]) {
+      try {
+        const r = await VideoEncoder.isConfigSupported(config);
+        if (r.supported) return { ...config, ...r.config, codec };
+      } catch {
+        // try the next
+      }
     }
   }
-  throw new Error('This device cannot encode H.264 video at ' + width + ' × ' + height + '.');
+  throw new Error('This device cannot encode H.264 or VP9 video at ' + width + ' × ' + height + '. On Linux, install '
+    + 'GStreamer\'s encoders: sudo apt install gstreamer1.0-plugins-ugly gstreamer1.0-plugins-good gstreamer1.0-libav');
 }
 
 /**
@@ -74,8 +81,9 @@ export function recordVideo(renderer, { width, height, fps, seconds, samples, on
     } finally {
       if (encoder.state !== 'closed') encoder.close();
     }
-    if (!avcC) throw new Error('The encoder gave no H.264 header.');
-    return new Blob([mp4(chunks, { width, height, fps, avcC })], { type: 'video/mp4' });
+    const vp9 = config.codec.startsWith('vp09') ? config.codec : null;
+    if (!vp9 && !avcC) throw new Error('The encoder gave no H.264 header.');
+    return new Blob([mp4(chunks, { width, height, fps, avcC, vp9 })], { type: 'video/mp4' });
   })();
   done.catch(() => {});
 

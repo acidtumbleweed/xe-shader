@@ -230,4 +230,10 @@ test('video: an MP4 is ftyp, mdat, moov with every frame listed', () => {
   if (dv.getUint32(stco + 12) !== dv.getUint32(0) + 8) throw new Error('stco offset');
 });
 
+test('video: a VP9 MP4 carries vp09 + vpcC instead of avc1', () => {
+  const bytes = mp4([{ data: new Uint8Array([9]), key: true }], { width: 64, height: 32, fps: 30, vp9: 'vp09.00.40.08' });
+  const text = String.fromCharCode(...bytes);
+  assert.ok(text.includes('vp09') && text.includes('vpcC') && !text.includes('avcC'));
+});
+
 console.log('\n' + passed + ' passed');

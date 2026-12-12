@@ -99,7 +99,9 @@ export class Renderer {
   deviceName() {
     const gl = this.gl;
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    // WebKit (Safari, and WebKitGTK on Linux) names every GPU "Apple GPU" for privacy.
+    return name === 'Apple GPU' ? 'GPU (name hidden by WebKit)' : name;
   }
 
   buffer(data) {

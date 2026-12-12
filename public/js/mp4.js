@@ -1,4 +1,4 @@
-// A small MP4 writer: one H.264 video track, every frame the same length, the frames in one chunk after the header.
+// A small MP4 writer: one H.264 or VP9 video track, every frame the same length, the frames in one chunk after the header.
 // The encoded frames come from WebCodecs (VideoEncoder with avc format 'avc': length-prefixed NAL units, and the
 // avcC record as the decoder config's description), so nothing here touches the video data itself.
 
@@ -40,15 +40,22 @@ export function box(type, ...parts) {
 const full = (type, version, flags, ...parts) => box(type, u8(version, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255), ...parts);
 const MATRIX = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
 
-// frames: [{ data: Uint8Array, key: boolean }] in order; avcC: the decoder config description. Returns the file's bytes.
-export function mp4(frames, { width, height, fps, avcC }) {
+// The VP9 codec configuration (vpcC, from the VP-codec ISO-BMFF binding): profile, level, 8 bits 4:2:0, BT.709.
+function vpcC(codec) {
+  const [, profile = '00', level = '40', depth = '08'] = codec.split('.');
+  return full('vpcC', 1, 0, u8(Number(profile), Number(level), (Number(depth) << 4) | (1 << 1), 1, 1, 1), u16(0));
+}
+
+// frames: [{ data: Uint8Array, key: boolean }] in order; avcC: the H.264 decoder config description, or vp9: the VP9
+// codec string (its frames need no description). Returns the file's bytes.
+export function mp4(frames, { width, height, fps, avcC, vp9 }) {
   const timescale = fps * TIMESCALE_PER_FRAME;
   const duration = frames.length * TIMESCALE_PER_FRAME;
-  const ftyp = box('ftyp', enc.encode('isom'), u32(512), enc.encode('isomiso2avc1mp41'));
+  const ftyp = box('ftyp', enc.encode('isom'), u32(512), enc.encode(vp9 ? 'isomiso2mp41' : 'isomiso2avc1mp41'));
   const mdat = box('mdat', ...frames.map((f) => f.data));
   const firstSample = ftyp.length + 8;
 
-  const avc1 = box('avc1',
+  const entry = box(vp9 ? 'vp09' : 'avc1',
     zeros(6), u16(1),                // reserved, data reference index
     u16(0, 0), u32(0, 0, 0),         // pre-defined and reserved
     u16(width, height),
@@ -56,12 +63,12 @@ export function mp4(frames, { width, height, fps, avcC }) {
     u32(0), u16(1),                  // reserved, one frame per sample
     zeros(32),                       // compressor name
     u16(0x18, 0xffff),               // depth, pre-defined -1
-    box('avcC', new Uint8Array(avcC)));
+    vp9 ? vpcC(vp9) : box('avcC', new Uint8Array(avcC)));
 
   const keys = [];
   frames.forEach((f, i) => f.key && keys.push(i + 1));
   const stbl = box('stbl',
-    full('stsd', 0, 0, u32(1), avc1),
+    full('stsd', 0, 0, u32(1), entry),
     full('stts', 0, 0, u32(1, frames.length, TIMESCALE_PER_FRAME)),
     full('stss', 0, 0, u32(keys.length, ...keys)),
     full('stsc', 0, 0, u32(1, 1, frames.length, 1)),

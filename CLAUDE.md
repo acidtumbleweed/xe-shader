@@ -25,7 +25,8 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
 - Stills (`still.js`): the live loop hands its frames to a `Still` (offscreen half-float target, tiles per frame by
   frame time, running average by blend constant, `iJitter` per sample); `Renderer.drawProgram()` is the one draw both
   use. PNGs and MP4s reach disk via `phpxe.dialog.save` + POST /renders (`Renders::Save` checks the signature). Video
-  (`video.js`): `Still.restart(t)` per frame, `still.canvas()` → `VideoFrame` → VideoEncoder (avc) → `mp4.js`.
+  (`video.js`): `Still.restart(t)` per frame, `still.canvas()` → `VideoFrame` → VideoEncoder (H.264, else VP9:
+  WebKitGTK lacks H.264 without gstreamer1.0-plugins-ugly) → `mp4.js` (avc1 or vp09).
 - Text from saved things or the AI goes in with textContent (`dom.js` `el()`); only the GLSL highlighter builds markup,
   from escaped text.
 - Server: every request in `XeShader\App` (the API list at its top). Saved lists go through `Storage::Update` (lock +
