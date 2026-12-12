@@ -54,6 +54,9 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   quality (1 to 256 samples a pixel). It builds up on the stage tile by tile, time and camera frozen, the samples
   averaged (shaders that use `iJitter`, like scenes, get smooth edges), then **Save PNG** asks where to save it (a
   download in a browser). The live picture stops meanwhile; **Back to live** resumes it.
+  **Make: Video** renders a clip instead: a length (3 s to 1 min) and a rate (24/30/60 fps) from the shader's time 0,
+  every frame a still (samples spread over the frame's time = motion blur), encoded to H.264 with WebCodecs and saved
+  as an **MP4** (`video.js`, `mp4.js`).
 - **Resolution** (toolbar): *Auto* renders as many pixels as keeps the frame rate smooth: it starts around two
   megapixels, renders fewer when frames come late and more when there's room. *Full*, *75%*, *50%* and *25%* fix
   the share of the screen's own pixels. The toolbar shows the frame rate and the size rendered.
@@ -72,6 +75,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 | `public/js/scene.js`, `scene-presets.js` | Scene JSON → checked scene → ray-marching GLSL (+ a picking shader); the preset scenes |
 | `public/js/scene-editor.js` | The outline and inspector over the scene JSON; picking and dragging on the stage |
 | `public/js/still.js`, `render-still.js` | Still rendering (offscreen, tiled, averaged samples, PNG) and its controls |
+| `public/js/video.js`, `mp4.js` | Video: a still per frame → WebCodecs H.264 → a hand-written MP4 muxer |
 | `public/js/resolution.js` | How many pixels to render (Auto and the fixed shares) |
 | `public/js/editor.js`, `glsl.js` | The code editor and its highlighting |
 | `public/js/channels.js` | Saved textures and the four channels |

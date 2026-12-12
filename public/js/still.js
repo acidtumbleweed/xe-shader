@@ -43,9 +43,10 @@ const COPY_VERTEX = 'attribute vec2 position; varying vec2 uv; void main() { uv 
 const COPY_FRAGMENT = 'precision mediump float; varying vec2 uv; uniform sampler2D picture; void main() { gl_FragColor = vec4(texture2D(picture, uv).rgb, 1.0); }';
 
 export class Still extends EventTarget {
-  // { width, height, samples }. Events: 'progress' ({ detail: { sample, samples, fraction } }); done = a promise of
+  // { width, height, samples, seconds?, blur? }: seconds freezes the clock at that time (else now); blur spreads the
+  // samples over that many seconds after it (motion blur in videos). Events: 'progress' ({ detail: { sample, samples, fraction } }); done = a promise of
   // the seconds it took, rejected by cancel().
-  constructor(renderer, { width, height, samples }) {
+  constructor(renderer, { width, height, samples, seconds, blur = 0 }) {
     super();
     this.r = renderer;
     const gl = (this.gl = renderer.gl);
@@ -58,23 +59,32 @@ export class Still extends EventTarget {
     this.tileList = tiles(width, height);
     this.next = 0;
     this.perFrame = 1;
-    this.finished = false;
-    this.startedAt = performance.now();
+    this.blur = blur;
     // Frozen at the start: time, pointer and camera, so every sample sees the same picture.
     this.frozen = {
-      seconds: (performance.now() - renderer.start) / 1000,
+      seconds: seconds ?? (performance.now() - renderer.start) / 1000,
       mouse: new Float32Array(renderer.mouse),
       orbit: new Float32Array(renderer.orbit),
     };
+    this.restart(this.frozen.seconds);
+
+    this.copy = this.program(COPY_VERTEX, COPY_FRAGMENT);
+    this.target = this.makeTarget(width, height, true);
+    if (!this.target) throw new Error('Could not make a ' + width + ' × ' + height + ' picture on this graphics device.');
+  }
+
+  // Starts the picture again at another moment (the next frame of a video), keeping the targets.
+  restart(seconds) {
+    this.frozen.seconds = seconds;
+    this.sample = 0;
+    this.next = 0;
+    this.finished = false;
+    this.startedAt = performance.now();
     this.done = new Promise((resolve, reject) => {
       this.resolve = resolve;
       this.reject = reject;
     });
     this.done.catch(() => {});
-
-    this.copy = this.program(COPY_VERTEX, COPY_FRAGMENT);
-    this.target = this.makeTarget(width, height, true);
-    if (!this.target) throw new Error('Could not make a ' + width + ' × ' + height + ' picture on this graphics device.');
   }
 
   program(vs, fs) {
@@ -148,6 +158,7 @@ export class Still extends EventTarget {
         gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
       }
       const f = { ...this.frozen, width: this.width, height: this.height, dt: 0, frame: this.sample, jitter: jitter(this.sample) };
+      if (this.blur && this.samples > 1) f.seconds += (this.sample / this.samples) * this.blur;
       for (let i = 0; i < this.perFrame && !this.finished; i++) {
         const [x, y, w, h] = this.tileList[this.next];
         gl.scissor(x, y, w, h);
@@ -203,8 +214,8 @@ export class Still extends EventTarget {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  // The finished (or current) picture as a PNG blob, at its full size.
-  async png() {
+  // The finished (or current) picture as top-down, opaque RGBA bytes at its full size.
+  pixels() {
     const gl = this.gl;
     const { width, height } = this;
     let target = this.target;
@@ -226,10 +237,22 @@ export class Still extends EventTarget {
     const row = width * 4;
     for (let y = 0; y < height; y++) flipped.set(pixels.subarray((height - 1 - y) * row, (height - y) * row), y * row);
     for (let i = 3; i < flipped.length; i += 4) flipped[i] = 255;
+    return flipped;
+  }
+
+  // The picture as a canvas (for PNGs and video frames).
+  canvas() {
+    const { width, height } = this;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext('2d').putImageData(new ImageData(flipped, width, height), 0, 0);
+    canvas.getContext('2d').putImageData(new ImageData(this.pixels(), width, height), 0, 0);
+    return canvas;
+  }
+
+  // The finished (or current) picture as a PNG blob, at its full size.
+  png() {
+    const canvas = this.canvas();
     return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not make the PNG.'))), 'image/png'));
   }
 

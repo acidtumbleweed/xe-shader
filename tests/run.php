@@ -81,6 +81,9 @@ test('renders: a PNG is written where asked; anything else is refused', function
     refused(fn() => Renders::Save($data . '/still.txt', $bytes), '.png');
     refused(fn() => Renders::Save($data . '/x.png', 'GIF89a'), 'not a PNG');
     refused(fn() => Renders::Save($data . '/nowhere/x.png', $bytes), 'does not exist');
+    $mp4 = "\0\0\0\x18ftypisom\0\0\x02\0isomavc1";
+    same(strlen($mp4), Renders::Save($data . '/clip.mp4', $mp4)['size']);
+    refused(fn() => Renders::Save($data . '/x.mp4', $bytes), 'not an MP4');
 });
 
 test('bank: shaders keep only textures that exist; delete by kind', function () {

@@ -12,6 +12,8 @@ import { stringify, setPath, getPath, newObject } from '../public/js/scene-edito
 import { cameraRay } from '../public/js/scene.js';
 import { halton, jitter, tiles, contain } from '../public/js/still.js';
 import { bake } from '../public/js/mesh-sdf.js';
+import { mp4 } from '../public/js/mp4.js';
+import { even, bitrate } from '../public/js/video.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -209,6 +211,23 @@ test('2D fractals: flat.type swaps the 3D world for a full-picture fractal', () 
   assert.ok(mixed.problems[0].includes('2D fractal'));
   assert.ok(compile({ flat: { type: 'none' } }).fragment.includes('vec2 map('));
   assert.ok(compile({ flat: { type: 'spiral' } }).problems[0].includes('spiral'));
+});
+
+test('video: an MP4 is ftyp, mdat, moov with every frame listed', () => {
+  if (even(101) !== 100 || even(1) !== 2) throw new Error('even');
+  if (bitrate(1920, 1080, 30) < 2e6) throw new Error('bitrate');
+  const frames = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])].map((data, i) => ({ data, key: i === 0 }));
+  const bytes = mp4(frames, { width: 64, height: 32, fps: 24, avcC: new Uint8Array([1, 0x64, 0, 0x1f]) });
+  const dv = new DataView(bytes.buffer, bytes.byteOffset);
+  const type = (at) => String.fromCharCode(...bytes.slice(at + 4, at + 8));
+  const sizes = []; let at = 0;
+  while (at < bytes.length) { sizes.push(type(at)); at += dv.getUint32(at); }
+  if (sizes.join() !== 'ftyp,mdat,moov') throw new Error(sizes.join());
+  const text = String.fromCharCode(...bytes);
+  const stsz = text.indexOf('stsz');
+  if (dv.getUint32(stsz + 12) !== 2) throw new Error('stsz count');
+  const stco = text.indexOf('stco');
+  if (dv.getUint32(stco + 12) !== dv.getUint32(0) + 8) throw new Error('stco offset');
 });
 
 console.log('\n' + passed + ' passed');
