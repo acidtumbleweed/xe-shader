@@ -22,11 +22,14 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   `attribute vec2 blade` for the grass field); `attribute vec3 model` + `uniform mat4 transform` = the spinning object.
 - Uniforms: `time`, `resolution`, and the Shadertoy names `iTime`, `iTimeDelta`, `iFrame`, `iResolution`, `iMouse`
   (drag on the picture), `iOrbit` (vec3: yaw, pitch, zoom; drag turns it, the wheel zooms, double-click resets),
-  `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`),
+  `iSelected` (float: the scene editor's chosen object + 1, 0 = none), `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`),
   `iChannel0`–`iChannel3` (the Textures tab). A Shadertoy shader works when it declares those
   and ends with `void main() { mainImage(gl_FragColor, gl_FragCoord.xy); }`.
-- **Scene** (the first tab) describes a Bryce-style scene as JSON and builds a ray-marching shader from it into the
-  editors (**Build** or Ctrl+Enter; the presets are a sunset sea, a vaporwave chessboard and a desert). Fields:
+- **Scene** (the first tab) is a scene editor: an outline (World + the objects; Add, Duplicate, Remove) and the
+  fields of the chosen item (sliders, colours, patterns, position/rotation). Click the picture to choose an object
+  (it gets a warm rim), Shift+drag to slide it over the ground, Shift+Alt+drag to lift it. Each change rebuilds the
+  shader. Underneath it's JSON (the **JSON** fold), which builds a ray-marching shader into the editors (**Build** or
+  Ctrl+Enter; the presets are a sunset sea, a vaporwave chessboard and a desert). Fields:
   `camera` {position, target, fov}, `sky` {top, horizon, glow, clouds {amount, scale, color, shade}}, `sun`
   {azimuth, elevation, color, size, strength}, `haze` {density, color}, `ground` {enabled, height, material},
   `water` {enabled, height, color, reflect, waves, speed}, `quality` {steps, bounces, shadows, distance} and up to 24
@@ -52,7 +55,8 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 | `public/app.css` | All the styling (one dark theme) |
 | `public/js/main.js` | The main window: wires the renderer, editors, textures, bank, chat and sheets |
 | `public/js/renderer.js` | WebGL: the program, geometry (quad, grass, object), uniforms, channels, the frame loop |
-| `public/js/scene.js`, `scene-presets.js` | Scene JSON → checked scene → ray-marching GLSL; the preset scenes |
+| `public/js/scene.js`, `scene-presets.js` | Scene JSON → checked scene → ray-marching GLSL (+ a picking shader); the preset scenes |
+| `public/js/scene-editor.js` | The outline and inspector over the scene JSON; picking and dragging on the stage |
 | `public/js/still.js`, `render-still.js` | Still rendering (offscreen, tiled, averaged samples, PNG) and its controls |
 | `public/js/resolution.js` | How many pixels to render (Auto and the fixed shares) |
 | `public/js/editor.js`, `glsl.js` | The code editor and its highlighting |

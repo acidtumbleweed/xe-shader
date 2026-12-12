@@ -12,6 +12,7 @@ import { openTool } from './windows.js';
 import { compile } from './scene.js';
 import { SCENE_PRESETS } from './scene-presets.js';
 import { setupRender } from './render-still.js';
+import { setupSceneEditor } from './scene-editor.js';
 
 const LIVE_DELAY = 600;
 
@@ -70,6 +71,8 @@ export const editors = {
   },
 };
 
+let scenePick = null;   // { fragment, pick } of the last scene built
+
 function run() {
   if (!renderer.ok) return false;
   clearTimeout(liveTimer);
@@ -79,6 +82,8 @@ function run() {
   vertex.markErrors(result.vertexError);
   fragment.markErrors(result.fragmentError);
   $('#stage-error').hidden = result.ok;
+  // Picking (the scene editor) only for the scene's own shader, as built: a hand edit turns it off.
+  if (result.ok) renderer.setPick(vertex.value, scenePick && scenePick.fragment === fragment.value ? scenePick.pick : null);
   return result.ok;
 }
 $('#run').addEventListener('click', run);
@@ -125,9 +130,26 @@ function buildScene() {
     return;
   }
   const result = compile(data);
+  scenePick = { fragment: result.fragment, pick: result.pick };
   const ok = editors.set({ vertex: result.vertex, fragment: result.fragment });
   sceneProblems.textContent = [...result.problems, ok ? '' : 'The shader did not compile: see the Shaders tab.'].filter(Boolean).join('\n');
 }
+
+// The editor changes the JSON; builds follow at most every BUILD_GAP ms while sliders move, and once at the end.
+const BUILD_GAP = 120;
+let buildTimer = null;
+let lastBuild = 0;
+function rebuildSoon() {
+  clearTimeout(buildTimer);
+  const wait = Math.max(0, lastBuild + BUILD_GAP - performance.now());
+  buildTimer = setTimeout(() => {
+    lastBuild = performance.now();
+    buildScene();
+  }, wait);
+}
+const sceneEditor = setupSceneEditor({ root: $('#scene-editor'), text: sceneText, renderer, rebuild: rebuildSoon });
+sceneEditor.load();
+sceneText.addEventListener('change', () => sceneEditor.load());
 $('#scene-build').addEventListener('click', buildScene);
 scenePresets.addEventListener('change', () => {
   const preset = SCENE_PRESETS[Number(scenePresets.value)];
@@ -135,12 +157,15 @@ scenePresets.addEventListener('change', () => {
   if (!preset) return;
   sceneText.value = JSON.stringify(preset.scene, null, 2);
   store.set('xe-shader.scene', sceneText.value);
+  sceneEditor.load();
+  sceneEditor.select('world');
   buildScene();
 });
 sceneText.addEventListener('input', () => store.set('xe-shader.scene', sceneText.value));
 sceneText.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
+    sceneEditor.load();
     buildScene();
   }
 });

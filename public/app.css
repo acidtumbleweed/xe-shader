@@ -84,7 +84,7 @@ code, .mono { font-family: var(--mono); }
 .button.primary { background: var(--accent-bg); border-color: #2d5480; color: #e6f2ff; }
 .button.primary:hover { background: #24436a; }
 .button.danger:hover { border-color: var(--danger); color: var(--danger); }
-.button.small, .select.small { min-height: 24px; padding: 1px 8px; font-size: var(--small); }
+.button.small, .select.small, .input.small { min-height: 24px; padding: 1px 8px; font-size: var(--small); }
 .select { padding: 2px 6px; }
 .input { padding: 4px 8px; }
 textarea.input { resize: vertical; line-height: 1.5; }
@@ -156,7 +156,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .panel > .tabs { flex: none; padding: 0 var(--s2); border-bottom: 1px solid var(--border); }
 .panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s3); }
 .panel-body.shaders { overflow: hidden; }
-.scene-json { min-height: 200px; resize: none; font: var(--small)/1.5 var(--mono); tab-size: 2; white-space: pre; background: var(--code-bg); }
+.scene-json { width: 100%; min-height: 320px; resize: none; font: var(--small)/1.5 var(--mono); tab-size: 2; white-space: pre; background: var(--code-bg); }
 .editor-block { display: flex; flex-direction: column; gap: var(--s1); min-height: 0; flex: 0 0 34%; }
 .editor-block.grow { flex: 1 1 0; }
 .editor-block .code { flex: 1; min-height: 80px; }
@@ -279,3 +279,23 @@ summary { cursor: pointer; color: var(--muted); }
   padding: var(--s2) var(--s3); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
 .render-box .row { flex-wrap: wrap; gap: var(--s2); }
 .render-box progress { width: 160px; accent-color: var(--accent, #7aa2ff); }
+
+/* The scene editor: the outline, then the fields of the chosen item. */
+.scene-editor { display: grid; grid-template-columns: 1fr; gap: var(--s3); min-height: 0; }
+.scene-left { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.scene-outline { display: flex; flex-direction: column; gap: 2px; max-height: 190px; overflow-y: auto; }
+.scene-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.scene-item:hover { background: var(--accent-bg); }
+.scene-item[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.scene-item .muted { color: var(--muted); font-size: 11px; }
+.scene-inspector { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.scene-group { margin: 0; padding: var(--s2); border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+.scene-field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: var(--s2); font-size: var(--small); color: var(--muted); }
+.scene-range { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.scene-range input[type="range"] { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.scene-num { width: 64px; }
+.scene-vec { display: flex; gap: 4px; }
+.scene-vec input { width: 100%; min-width: 0; }
+.scene-field input[type="color"] { width: 44px; height: 22px; padding: 0; border: 1px solid var(--border); background: none; }
+.scene-json-fold summary { cursor: pointer; }

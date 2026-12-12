@@ -8,6 +8,8 @@ import { EXAMPLES } from '../public/js/examples.js';
 import { PRESETS } from '../public/js/object-presets.js';
 import { compile, normalize } from '../public/js/scene.js';
 import { SCENE_PRESETS } from '../public/js/scene-presets.js';
+import { stringify, setPath, getPath, newObject } from '../public/js/scene-editor.js';
+import { cameraRay } from '../public/js/scene.js';
 import { halton, jitter, tiles, contain } from '../public/js/still.js';
 
 let passed = 0;
@@ -118,6 +120,27 @@ test('still: tiles cover the picture once; jitter stays inside the pixel; contai
   for (let i = 1; i < 256; i++) for (const v of jitter(i)) assert.ok(v >= -0.5 && v < 0.5);
   assert.equal(halton(1, 2), 0.5);
   assert.deepEqual(contain(1920, 1080, 1000, 1000), [0, 218, 1000, 563]);
+});
+
+test('scene editor: JSON round-trips with vectors on one line; paths set deep values', () => {
+  const scene = SCENE_PRESETS[0].scene;
+  const text = stringify(scene);
+  assert.deepEqual(JSON.parse(text), scene);
+  assert.ok(text.includes('"position": [0, 1.8, 9]') || /\[[-\d., ]+\]/.test(text));
+  const o = {};
+  setPath(o, 'sky.clouds.amount', 0.4);
+  assert.equal(getPath(o, 'sky.clouds.amount'), 0.4);
+  const added = newObject('torus', [{ shape: 'torus' }]);
+  assert.equal(added.name, 'Torus 2');
+  assert.deepEqual(compile({ objects: [added] }).problems, []);
+});
+
+test('scene: every preset has a picking shader; the camera ray goes from the camera to the target', () => {
+  for (const p of SCENE_PRESETS) assert.ok(compile(p.scene).pick.includes('gl_FragColor = vec4(id / 255.0'), p.name);
+  const scene = { camera: { position: [0, 2, 10], target: [0, 2, 0], fov: 50 } };
+  const { ro, rd } = cameraRay(normalize(scene).scene, [0, 0, 1], [0, 0]);
+  assert.deepEqual(ro.map((v) => Math.round(v * 1000) / 1000), [0, 2, 10]);
+  assert.deepEqual(rd.map((v) => Math.round(v * 1000) / 1000), [0, 0, -1]);
 });
 
 console.log('\n' + passed + ' passed');

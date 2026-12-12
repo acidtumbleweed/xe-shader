@@ -11,7 +11,10 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
 - What a program draws follows its vertex attributes (`position` quad, `position`+`blade` grass, `model` object with
   `transform`); uniforms in README. A new uniform = `Renderer.use()` + `draw()` + README + `Chat::SYSTEM`.
 - Scenes (`scene.js`): JSON → `normalize()` (clamps, reports problems) → `compile()` GLSL. A new shape or pattern =
-  its SDF/pattern GLSL + `SHAPES`/`PATTERNS` + README.
+  its SDF/pattern GLSL + `SHAPES`/`PATTERNS` + README (+ `PARAM_RANGES` in scene-editor.js for a new parameter).
+  The editor (`scene-editor.js`) edits the parsed JSON in place and writes it back (`stringify`); picking = the
+  scene's `pick` shader drawn into 1×1 (`Renderer.pick`, `iJitter` moves the pixel), set only while the editors hold
+  the scene's own shader. `Renderer.grab`/`onClick` hand stage drags/clicks to the editor.
 - Stills (`still.js`): the live loop hands its frames to a `Still` (offscreen half-float target, tiles per frame by
   frame time, running average by blend constant, `iJitter` per sample); `Renderer.drawProgram()` is the one draw both
   use. PNGs reach disk via `phpxe.dialog.save` + POST /renders (`Renders::Save`).

@@ -316,6 +316,36 @@ void main() {
 `;
 
 // The scene as a fragment shader.
+const LOOK = `  vec3 col = render(ro, rd);
+  col = col / (1.0 + col * 0.15);
+  gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}
+`;
+const PICK = `  vec2 hit = trace(ro, rd);
+  float id = hit.y < 0.0 || hit.y > 99.0 ? 0.0 : floor(hit.y + 0.5) + 1.0;
+  gl_FragColor = vec4(id / 255.0, 0.0, 0.0, 1.0);
+}
+`;
+
+// The camera's ray through a point of the picture, as main() works it out: uv = (pixel - size / 2) / height.
+// Returns { ro, rd } in world space. The scene editor uses it to move objects with the pointer.
+export function cameraRay(scene, orbit, uv) {
+  const { position, target, fov } = scene.camera;
+  const off = position.map((v, i) => v - target[i]);
+  const len = Math.hypot(...off);
+  const dist = len * orbit[2];
+  const yaw = Math.atan2(off[0], off[2]) - orbit[0];
+  const pitch = Math.max(-1.45, Math.min(1.45, Math.asin(off[1] / len) + orbit[1]));
+  const ro = [target[0] + dist * Math.sin(yaw) * Math.cos(pitch), target[1] + dist * Math.sin(pitch), target[2] + dist * Math.cos(yaw) * Math.cos(pitch)];
+  const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const fw = norm(target.map((v, i) => v - ro[i]));
+  const rt = norm([-fw[2], 0, fw[0]]);   // cross(fw, up)
+  const up = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
+  const f = 1 / Math.tan((fov * Math.PI) / 360);
+  const rd = norm([0, 1, 2].map((i) => uv[0] * rt[i] + uv[1] * up[i] + f * fw[i]));
+  return { ro, rd };
+}
+
 export function compile(input) {
   const { scene, problems } = normalize(input);
   const { camera, sky, sun, haze, ground, water, objects, quality } = scene;
@@ -336,6 +366,7 @@ uniform vec3 iResolution;
 uniform float iTime;
 uniform vec3 iOrbit;
 uniform vec2 iJitter;   // a sub-pixel offset per sample when a still is rendered (0 while live)
+uniform float iSelected; // the scene editor's chosen object + 1 (0 = none): drawn with a warm rim
 
 const int STEPS = ${quality.steps};
 const int BOUNCES = ${quality.bounces};
@@ -459,6 +490,7 @@ vec3 render(vec3 ro, vec3 rd) {
     float fog = 1.0 - exp(-HAZE * hit.x);
     vec3 hazeCol = ${hazeColor};
     col += through * mix(surface * (1.0 - refl), hazeCol, fog);
+    if (b == 0 && iSelected > 0.5 && abs(float(id) + 1.0 - iSelected) < 0.5) col += vec3(1.0, 0.7, 0.2) * (0.1 + 0.6 * pow(1.0 - max(dot(n, -rd), 0.0), 2.0));
     through *= refl * (1.0 - fog) * mix(vec3(1.0), base, id == 101 ? 0.3 : 0.5 * props.x);
     if (max(through.r, max(through.g, through.b)) < 0.02) break;
     ro = p + n * 0.003;
@@ -467,7 +499,9 @@ vec3 render(vec3 ro, vec3 rd) {
   return col;
 }
 
-void main() {
+MAIN_HERE`;
+  // The picking shader: the same scene, but each pixel says which object it shows (id + 1 in red, 0 = none).
+  const head = `void main() {
   vec2 uv = (gl_FragCoord.xy + iJitter - 0.5 * iResolution.xy) / iResolution.y;
   vec3 target = ${v3(camera.target)};
   vec3 offset = ${v3(camera.position)} - target;
@@ -479,10 +513,12 @@ void main() {
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(rt, fw);
   vec3 rd = normalize(uv.x * rt + uv.y * up + ${num(1 / Math.tan((camera.fov * Math.PI) / 360))} * fw);
-  vec3 col = render(ro, rd);
-  col = col / (1.0 + col * 0.15);
-  gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
-}
 `;
-  return { vertex: SCENE_VERTEX, fragment, problems, scene };
+  return {
+    vertex: SCENE_VERTEX,
+    fragment: fragment.replace('MAIN_HERE', head + LOOK),
+    pick: fragment.replace('MAIN_HERE', head + PICK),
+    problems,
+    scene,
+  };
 }

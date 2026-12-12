@@ -64,7 +64,10 @@ export class Renderer {
     this.last = this.start;
     this.frameCount = 0;
     this.mouse = new Float32Array(4);
-    this.orbit = new Float32Array([0, 0, 1]);   // iOrbit: yaw and pitch in radians from dragging, zoom from the wheel
+    this.orbit = new Float32Array([0, 0, 1]);
+    this.selected = 0;     // iSelected: the scene editor's chosen object + 1
+    this.grab = null;      // { down(info), move(info), up(info) }: a drag someone else handles (down returns true to take it)
+    this.onClick = null;   // (info) after a press and release without moving   // iOrbit: yaw and pitch in radians from dragging, zoom from the wheel
     this.channels = new Array(CHANNELS).fill(null);   // { texture, image, width, height }
     this.fitAspect = 0;
 
@@ -156,12 +159,27 @@ export class Renderer {
       const r = this.canvas.getBoundingClientRect();
       return [(e.clientX - r.left) * (this.canvas.width / r.width), (r.bottom - e.clientY) * (this.canvas.height / r.height)];
     };
+    // Where the pointer is: drawing-buffer pixels (y up) and uv as scenes use it ((pixel - size / 2) / height).
+    const info = (e) => {
+      const [bx, by] = toBuffer(e);
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+      return { bx, by, uv: [(bx - w / 2) / h, (by - h / 2) / h], event: e };
+    };
+    let down = null;
+    let grabbed = false;
     this.canvas.addEventListener('pointerdown', (e) => {
       const [x, y] = toBuffer(e);
-      this.mouse.set([x, y, x, y]);
+      down = [e.clientX, e.clientY];
+      grabbed = !!(this.grab && this.grab.down(info(e)));
+      if (!grabbed) this.mouse.set([x, y, x, y]);
       this.canvas.setPointerCapture(e.pointerId);
     });
     this.canvas.addEventListener('pointermove', (e) => {
+      if (grabbed) {
+        this.grab.move(info(e));
+        return;
+      }
       if (this.mouse[2] > 0) {
         // iOrbit: a drag turns the camera of shaders that use it (scenes do); a double-click puts it back.
         const r = this.canvas.getBoundingClientRect();
@@ -172,9 +190,13 @@ export class Renderer {
         this.mouse[1] = y;
       }
     });
-    const release = () => {
+    const release = (e) => {
       this.mouse[2] = -Math.abs(this.mouse[2]);
       this.mouse[3] = -Math.abs(this.mouse[3]);
+      if (grabbed) this.grab.up(info(e));
+      else if (down && e.type === 'pointerup' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && this.onClick) this.onClick(info(e));
+      grabbed = false;
+      down = null;
     };
     this.canvas.addEventListener('pointerup', release);
     this.canvas.addEventListener('wheel', (e) => {
@@ -230,11 +252,12 @@ export class Renderer {
     return { ok: true, vertexError: '', fragmentError: '' };
   }
 
-  use(program) {
+  // The attribute and uniform locations of a program.
+  describe(program) {
     const gl = this.gl;
     const u = (name) => gl.getUniformLocation(program, name);
     const attr = (name) => gl.getAttribLocation(program, name);
-    const active = {
+    const a = {
       program,
       model: attr('model'),
       position: attr('position'),
@@ -247,18 +270,79 @@ export class Renderer {
       mouse: u('iMouse'),
       orbit: u('iOrbit'),
       jitter: u('iJitter'),
+      selected: u('iSelected'),
       transform: u('transform'),
       channels: Array.from({ length: CHANNELS }, (_, i) => u('iChannel' + i)),
     };
-    active.kind = active.model >= 0 ? 'object' : active.blade >= 0 ? 'grass' : 'quad';
+    a.kind = a.model >= 0 ? 'object' : a.blade >= 0 ? 'grass' : 'quad';
     gl.useProgram(program);
     for (let i = 0; i < CHANNELS; i++) {
-      if (active.channels[i]) gl.uniform1i(active.channels[i], i);
+      if (a.channels[i]) gl.uniform1i(a.channels[i], i);
     }
-    this.active = active;
-    this.bindGeometry(active);
+    return a;
+  }
+
+  use(program) {
+    this.active = this.describe(program);
+    this.gl.useProgram(program);
+    this.bindGeometry(this.active);
     this.start = performance.now();
     this.frameCount = 0;
+  }
+
+  // The program that answers "what is under this pixel" (scenes give one; null = none). It shares the vertex shader.
+  setPick(vertexSource, fragmentSource) {
+    const gl = this.gl;
+    if (this.picker) gl.deleteProgram(this.picker.program);
+    this.picker = null;
+    if (fragmentSource) {
+      const v = this.compile(gl.VERTEX_SHADER, vertexSource);
+      const f = this.compile(gl.FRAGMENT_SHADER, fragmentSource);
+      if (v.shader && f.shader) {
+        const program = gl.createProgram();
+        gl.attachShader(program, v.shader);
+        gl.attachShader(program, f.shader);
+        gl.linkProgram(program);
+        if (gl.getProgramParameter(program, gl.LINK_STATUS)) this.picker = this.describe(program);
+        else gl.deleteProgram(program);
+      }
+      if (v.shader) gl.deleteShader(v.shader);
+      if (f.shader) gl.deleteShader(f.shader);
+    }
+    if (this.active) {
+      gl.useProgram(this.active.program);
+      this.bindGeometry(this.active);
+    }
+  }
+
+  // What the picking program shows at a drawing-buffer pixel: its red channel × 255 (0 = nothing), or -1 without one.
+  // One pixel drawn into a 1×1 target: iJitter moves that pixel to the one asked about.
+  pick(bx, by) {
+    const gl = this.gl;
+    if (!this.picker || !this.active) return -1;
+    if (!this.pickTarget) {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      this.pickTarget = fb;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickTarget);
+    gl.viewport(0, 0, 1, 1);
+    gl.useProgram(this.picker.program);
+    this.bindGeometry(this.picker);
+    this.drawProgram({
+      width: this.canvas.width, height: this.canvas.height, seconds: (performance.now() - this.start) / 1000, dt: 0,
+      frame: this.frameCount, mouse: this.mouse, orbit: this.orbit, jitter: [bx - 0.5, by - 0.5],
+    }, this.picker);
+    const out = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(this.active.program);
+    this.bindGeometry(this.active);
+    return out[0];
   }
 
   bindGeometry(active) {
@@ -313,14 +397,13 @@ export class Renderer {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.05, 0.1, 0.18, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.drawProgram({ width: w, height: h, seconds: (now - this.start) / 1000, dt: dt / 1000, frame: this.frameCount, mouse: this.mouse, orbit: this.orbit, jitter: [0, 0] });
+    this.drawProgram({ width: w, height: h, seconds: (now - this.start) / 1000, dt: dt / 1000, frame: this.frameCount, mouse: this.mouse, orbit: this.orbit, jitter: [0, 0], selected: this.selected });
     this.frameCount++;
   }
 
   // One draw of the running program into whatever is bound, with these uniforms (the still renderer passes its own:
   // a bigger size, a frozen time, a sub-pixel jitter).
-  drawProgram(f) {
-    const a = this.active;
+  drawProgram(f, a = this.active) {
     const gl = this.gl;
     for (const t of a.time) if (t) gl.uniform1f(t, f.seconds);
     if (a.resolution) gl.uniform2f(a.resolution, f.width, f.height);
@@ -330,6 +413,7 @@ export class Renderer {
     if (a.mouse) gl.uniform4fv(a.mouse, f.mouse);
     if (a.orbit) gl.uniform3fv(a.orbit, f.orbit);
     if (a.jitter) gl.uniform2f(a.jitter, f.jitter[0], f.jitter[1]);
+    if (a.selected) gl.uniform1f(a.selected, f.selected || 0);
     if (a.transform) gl.uniformMatrix4fv(a.transform, false, this.objectMatrix(f.seconds, f.width / Math.max(f.height, 1)));
     for (let i = 0; i < CHANNELS; i++) {
       if (a.channels[i]) {

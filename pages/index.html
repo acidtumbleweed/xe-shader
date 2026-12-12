@@ -50,8 +50,12 @@
                     <span class="spacer"></span>
                     <button type="button" class="button primary" id="scene-build" title="Turn the scene into shaders and run them (Ctrl+Enter)">Build</button>
                 </div>
-                <p class="hint">A scene is JSON: sky, sun, haze, ground, water, camera and objects (sphere, box, torus, cylinder, cone, pyramid, octahedron), each with a material. Build turns it into the shaders in the Shaders tab. Drag the picture to look around, scroll to zoom, double-click to reset.</p>
-                <textarea id="scene-json" class="input mono grow scene-json" spellcheck="false" aria-label="Scene"></textarea>
+                <div id="scene-editor"></div>
+                <p class="hint">Click the picture to choose an object, Shift+drag to slide it over the ground, Shift+Alt+drag to lift it. A plain drag looks around, the wheel zooms, a double-click resets the view.</p>
+                <details class="scene-json-fold">
+                    <summary class="label">JSON</summary>
+                    <textarea id="scene-json" class="input mono scene-json" spellcheck="false" aria-label="Scene as JSON"></textarea>
+                </details>
                 <pre class="shader-error" id="scene-problems"></pre>
             </section>
 
