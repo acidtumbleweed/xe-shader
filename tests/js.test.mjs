@@ -8,7 +8,7 @@ import { EXAMPLES } from '../public/js/examples.js';
 import { PRESETS } from '../public/js/object-presets.js';
 import { compile, normalize, sceneFormat, findScene } from '../public/js/scene.js';
 import { SCENE_PRESETS } from '../public/js/scene-presets.js';
-import { stringify, setPath, getPath, newObject } from '../public/js/scene-editor.js';
+import { stringify, setPath, getPath, newObject, WORLD } from '../public/js/scene-editor.js';
 import { cameraRay } from '../public/js/scene.js';
 import { halton, jitter, tiles, contain } from '../public/js/still.js';
 import { bake } from '../public/js/mesh-sdf.js';
@@ -234,6 +234,33 @@ test('video: a VP9 MP4 carries vp09 + vpcC instead of avc1', () => {
   const bytes = mp4([{ data: new Uint8Array([9]), key: true }], { width: 64, height: 32, fps: 30, vp9: 'vp09.00.40.08' });
   const text = String.fromCharCode(...bytes);
   assert.ok(text.includes('vp09') && text.includes('vpcC') && !text.includes('avcC'));
+});
+
+test('looks, skies and glass: clamped, and only drawn when asked for', () => {
+  const { scene, problems } = normalize({ look: { style: 'neon', posterize: 99 }, sky: { stars: { amount: 2 } }, objects: [{ shape: 'sphere', material: { glass: 3, ior: 9 } }] });
+  assert.equal(scene.look.style, 'soft');
+  assert.equal(scene.look.posterize, 64);
+  assert.equal(scene.sky.stars.amount, 1);
+  assert.deepEqual([scene.objects[0].material.glass, scene.objects[0].material.ior], [1, 2.5]);
+  assert.ok(problems.some((p) => p.includes('neon')));
+  const plain = compile({}).fragment;
+  assert.ok(!plain.includes('exitP') || plain.includes('mGlass'));
+  assert.ok(!plain.includes('Stars:') && !plain.includes('A rainbow'));
+  const fancy = compile({ sky: { stars: { amount: 0.5 }, rainbow: { strength: 0.5 } }, look: { style: 'vivid', scanlines: 0.5, posterize: 8 } }).fragment;
+  assert.ok(fancy.includes('Stars:') && fancy.includes('A rainbow') && fancy.includes('cos(gl_FragCoord.y') && fancy.includes('floor(clamp(col'));
+  assert.ok(compile({ objects: [{ shape: 'sphere', material: { glass: 1 } }] }).fragment.includes('mGlass = 1.0'));
+});
+
+test('editor: optional world sections show only while they are in the scene', () => {
+  const on = (title, raw) => WORLD.find(([t]) => t === title)[2].on(normalize(raw).scene);
+  assert.equal(on('2D fractal', {}), false);
+  assert.equal(on('Water', {}), false);
+  assert.equal(on('Rainbow', { sky: { rainbow: { strength: 0.4 } } }), true);
+  const raw = { flat: { type: 'julia' } };
+  WORLD.find(([t]) => t === '2D fractal')[2].remove(raw);
+  assert.equal(normalize(raw).scene.flat.type, 'none');
+  WORLD.find(([t]) => t === 'Stars')[2].add(raw);
+  assert.ok(normalize(raw).scene.sky.stars.amount > 0);
 });
 
 console.log('\n' + passed + ' passed');

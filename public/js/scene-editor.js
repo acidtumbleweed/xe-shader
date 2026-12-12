@@ -4,7 +4,7 @@
 // slides the chosen object over the ground (Shift+Alt+drag lifts it), a plain drag still turns the camera.
 
 import { el } from './dom.js';
-import { SHAPES, PATTERNS, OPS, TERRAIN_STYLES, FLAT_TYPES, normalize, cameraRay } from './scene.js';
+import { SHAPES, PATTERNS, OPS, TERRAIN_STYLES, FLAT_TYPES, LOOK_STYLES, normalize, cameraRay } from './scene.js';
 
 // JSON with short arrays of numbers on one line, so positions read as [0, 1, 0].
 export function stringify(value, indent = '') {
@@ -37,34 +37,53 @@ export function setPath(obj, path, value) {
   o[keys[keys.length - 1]] = value;
 }
 
-// The fields of the World item: [label, path, kind, options]. kind: color, range [min, max, step], check, select.
-const WORLD = [
-  ['2D fractal', [
-    ['Fractal', 'flat.type', 'select', ['none', ...FLAT_TYPES]], ['Zoom', 'flat.zoom', 'range', [0.1, 1000, 0.1]],
-    ['Iterations', 'flat.iterations', 'range', [8, 2000, 1]], ['Power', 'flat.power', 'range', [2, 8, 1]],
-    ['Inside', 'flat.inside', 'color'], ['Colour 1', 'flat.color1', 'color'], ['Colour 2', 'flat.color2', 'color'], ['Colour 3', 'flat.color3', 'color'],
-    ['Bands', 'flat.bands', 'range', [0.1, 20, 0.1]], ['Colour speed', 'flat.speed', 'range', [-5, 5, 0.05]],
-  ]],
+// The sections of the World item: [title, fields, optional]. A field = [label, path, kind, options]; kind: color,
+// range [min, max, step], check, select, vec3. An optional section shows only while it's in the scene (on(scene)),
+// is added from the "Add to the world" menu (add(raw)) and taken out with its × (remove(raw)).
+const turn = (path, onValue, offValue) => ({
+  on: (sc) => { const v = getPath(sc, path); return typeof offValue === 'number' ? v > offValue : v !== offValue; },
+  add: (raw) => setPath(raw, path, onValue),
+  remove: (raw) => setPath(raw, path, offValue),
+});
+export const WORLD = [
   ['Sky', [
     ['Top', 'sky.top', 'color'], ['Horizon', 'sky.horizon', 'color'], ['Glow', 'sky.glow', 'color'],
-    ['Clouds', 'sky.clouds.amount', 'range', [0, 1, 0.01]], ['Cloud size', 'sky.clouds.scale', 'range', [0.1, 5, 0.05]],
-    ['Cloud colour', 'sky.clouds.color', 'color'], ['Cloud shade', 'sky.clouds.shade', 'color'],
+    ['Gradient curve', 'sky.curve', 'range', [0.05, 3, 0.05]],
   ]],
   ['Sun', [
     ['Direction', 'sun.azimuth', 'range', [-180, 180, 1]], ['Height', 'sun.elevation', 'range', [-10, 90, 0.5]],
     ['Colour', 'sun.color', 'color'], ['Size', 'sun.size', 'range', [0, 5, 0.05]], ['Strength', 'sun.strength', 'range', [0, 4, 0.05]],
   ]],
-  ['Air', [['Haze', 'haze.density', 'range', [0, 0.2, 0.001]], ['Haze colour', 'haze.color', 'color']]],
+  ['Look', [
+    ['Style', 'look.style', 'select', LOOK_STYLES], ['Exposure', 'look.exposure', 'range', [0.1, 4, 0.05]],
+    ['Saturation', 'look.saturation', 'range', [0, 3, 0.05]], ['Contrast', 'look.contrast', 'range', [0.3, 2.5, 0.05]],
+    ['Sun bloom', 'look.bloom', 'range', [0, 2, 0.05]], ['Vignette', 'look.vignette', 'range', [0, 1, 0.01]],
+    ['Grain', 'look.grain', 'range', [0, 1, 0.01]], ['Posterize', 'look.posterize', 'range', [0, 64, 1]],
+    ['Scanlines', 'look.scanlines', 'range', [0, 1, 0.01]],
+  ]],
+  ['Clouds', [
+    ['Amount', 'sky.clouds.amount', 'range', [0.01, 1, 0.01]], ['Size', 'sky.clouds.scale', 'range', [0.1, 5, 0.05]],
+    ['Colour', 'sky.clouds.color', 'color'], ['Shade', 'sky.clouds.shade', 'color'],
+  ], turn('sky.clouds.amount', 0.5, 0)],
+  ['Stars', [['Amount', 'sky.stars.amount', 'range', [0.01, 1, 0.01]], ['Colour', 'sky.stars.color', 'color']], turn('sky.stars.amount', 0.5, 0)],
+  ['Rainbow', [['Strength', 'sky.rainbow.strength', 'range', [0.01, 1, 0.01]], ['Size', 'sky.rainbow.size', 'range', [5, 80, 1]]], turn('sky.rainbow.strength', 0.6, 0)],
+  ['Haze', [['Density', 'haze.density', 'range', [0.001, 0.2, 0.001]], ['Colour', 'haze.color', 'color']], turn('haze.density', 0.02, 0)],
   ['Ground', [
-    ['Ground', 'ground.enabled', 'check'], ['Height', 'ground.height', 'range', [-5, 5, 0.05]],
+    ['Height', 'ground.height', 'range', [-5, 5, 0.05]],
     ['Colour', 'ground.material.color', 'color'], ['Second colour', 'ground.material.color2', 'color'],
     ['Pattern', 'ground.material.pattern', 'select', PATTERNS], ['Pattern size', 'ground.material.scale', 'range', [0.05, 10, 0.05]],
     ['Reflection', 'ground.material.reflect', 'range', [0, 1, 0.01]],
-  ]],
+  ], turn('ground.enabled', true, false)],
   ['Water', [
-    ['Water', 'water.enabled', 'check'], ['Height', 'water.height', 'range', [-5, 5, 0.05]], ['Colour', 'water.color', 'color'],
+    ['Height', 'water.height', 'range', [-5, 5, 0.05]], ['Colour', 'water.color', 'color'],
     ['Reflection', 'water.reflect', 'range', [0, 1, 0.01]], ['Waves', 'water.waves', 'range', [0, 2, 0.01]], ['Speed', 'water.speed', 'range', [0, 5, 0.05]],
-  ]],
+  ], turn('water.enabled', true, false)],
+  ['2D fractal', [
+    ['Fractal', 'flat.type', 'select', FLAT_TYPES], ['Zoom', 'flat.zoom', 'range', [0.1, 1000, 0.1]],
+    ['Iterations', 'flat.iterations', 'range', [8, 2000, 1]], ['Power', 'flat.power', 'range', [2, 8, 1]],
+    ['Inside', 'flat.inside', 'color'], ['Colour 1', 'flat.color1', 'color'], ['Colour 2', 'flat.color2', 'color'], ['Colour 3', 'flat.color3', 'color'],
+    ['Bands', 'flat.bands', 'range', [0.1, 20, 0.1]], ['Colour speed', 'flat.speed', 'range', [-5, 5, 0.05]],
+  ], { on: (sc) => sc.flat.type !== 'none', add: (raw) => setPath(raw, 'flat.type', 'mandelbrot'), remove: (raw) => { delete raw.flat; } }],
   ['Camera', [
     ['Position', 'camera.position', 'vec3', 0.1], ['Looks at', 'camera.target', 'vec3', 0.1], ['Field of view', 'camera.fov', 'range', [10, 120, 1]],
   ]],
@@ -100,6 +119,8 @@ function objectFields(shape, meshNames = []) {
       ['Pattern', 'material.pattern', 'select', PATTERNS], ['Pattern size', 'material.scale', 'range', [0.05, 20, 0.05]],
       ['Reflection', 'material.reflect', 'range', [0, 1, 0.01]], ['Shine', 'material.shine', 'range', [1, 256, 1]],
       ['Glow', 'material.glow', 'range', [0, 1, 0.01]], ['Bump', 'material.bump', 'range', [0, 1, 0.01]],
+      ['Glass', 'material.glass', 'range', [0, 1, 0.01]], ['Refraction', 'material.ior', 'range', [1, 2.5, 0.01]],
+      ['Rainbow sheen', 'material.iridescent', 'range', [0, 1, 0.01]],
     ]],
   ];
 }
@@ -194,9 +215,18 @@ export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = ()
       if (!isWorld && SHAPES[target.shape] && path in SHAPES[target.shape]) return shown.params[path];
       return getPath(shown, path);
     };
-    const groups = isWorld ? WORLD : objectFields(target.shape, meshNames());
-    inspector.replaceChildren(...groups.map(([title, fields]) =>
-      el('fieldset', { class: 'scene-group' }, el('legend', { class: 'label' }, title),
+    const groups = isWorld ? WORLD.filter(([, , opt]) => !opt || opt.on(shown)) : objectFields(target.shape, meshNames());
+    const absent = isWorld ? WORLD.filter(([, , opt]) => opt && !opt.on(shown)) : [];
+    const adder = absent.length ? el('select', {
+      class: 'select small', 'aria-label': 'Add to the world',
+      onchange: (e) => {
+        const section = absent.find(([title]) => title === e.target.value);
+        if (section) { section[2].add(raw); commit(true); }
+      },
+    }, el('option', { value: '' }, 'Add to the world…'), ...absent.map(([title]) => el('option', { value: title }, title))) : null;
+    inspector.replaceChildren(...(adder ? [el('div', { class: 'row' }, adder)] : []), ...groups.map(([title, fields, opt]) =>
+      el('fieldset', { class: 'scene-group' }, el('legend', { class: 'label' }, title,
+        ...(opt ? [el('button', { type: 'button', class: 'button small scene-remove', title: 'Take ' + title.toLowerCase() + ' out of the scene', 'aria-label': 'Remove ' + title, onclick: () => { opt.remove(raw); commit(true); } }, '×')] : [])),
         ...fields.map((f) => field(target, value, f)))));
   }
 

@@ -39,10 +39,17 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   object's name, baked into a 48³ distance volume; WebGL 2, at most 4 per scene, a box otherwise), with position, rotation (degrees), scale, spin (degrees a
   second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope), ice, snow (settles on what faces up), stone (blocks
   and mortar)),
-  scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
+  scale, reflect, shine, glow, bump, glass (0–1 see-through, bent by `ior` 1–2.5), iridescent (a rainbow sheen that
+  turns with the angle: CDs, bubbles)}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
+  The sky has `curve` (how the gradient falls), `stars` {amount, color} and `rainbow` {strength, size} (opposite the
+  sun). `look` develops the picture: style `soft`, `filmic` (modern), `vivid` (90s 3D: clipped and saturated) or
+  `flat`, with exposure, saturation, contrast, bloom (round the sun), vignette, grain, posterize and scanlines. In the
+  editor, clouds, stars, rainbow, haze, ground, water and the 2D fractal show only while they're in the scene: add
+  them from **Add to the world…**, take them out with their ×. Presets **Retro 3D (Bryce)** and **Modern studio** show
+  the two ends.
   A scene with `flat` {type (mandelbrot, julia, burning-ship, tricorn, newton), center, zoom, iterations, julia,
   power, inside, color1–3, bands, speed} draws a 2D fractal across the whole picture instead (drag pans, the wheel
-  zooms; the World item's **2D fractal** section, `none` = back to 3D).
+  zooms; add **2D fractal** to the world, its × = back to 3D).
   Objects are built from parts: `op` joins an object to those before it in the list (`add`, `smooth` with `blend`
   metres, `cut` to carve windows and notches, `intersect`), `repeat` {count, spacing} draws a grid of copies and `ring`
   {count, radius} copies around the object's Y axis (the Ice castle preset uses all of them).

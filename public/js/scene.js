@@ -38,13 +38,20 @@ export const TERRAIN_STYLES = ['mountains', 'plateau', 'coast', 'dunes', 'hills'
 // How many meshes a scene can draw at once (each is a 3D texture, iVolume0..3; WebGL 2 only).
 export const MAX_MESHES = 4;
 
-const MATERIAL = { color: '#c0c0c0', color2: '#404040', pattern: 'solid', scale: 1, reflect: 0, shine: 32, glow: 0, bump: 0 };
+const MATERIAL = { color: '#c0c0c0', color2: '#404040', pattern: 'solid', scale: 1, reflect: 0, shine: 32, glow: 0, bump: 0, glass: 0, ior: 1.45, iridescent: 0 };
+
+// How the finished picture is developed: soft (gentle roll-off), filmic (modern, ACES), vivid (retro, clipped and
+// saturated like 90s renderers), flat (no tone curve).
+export const LOOK_STYLES = ['soft', 'filmic', 'vivid', 'flat'];
 
 export const DEFAULTS = {
   camera: { position: [0, 1.6, 8], target: [0, 1, 0], fov: 50 },
   sky: {
     top: '#4a3d8f', horizon: '#f0a0b0', glow: '#fff0d0',
     clouds: { amount: 0.5, scale: 1, color: '#ffd8e8', shade: '#8a5a9a' },
+    curve: 0.5,
+    stars: { amount: 0, color: '#ffffff' },
+    rainbow: { strength: 0, size: 42 },
   },
   sun: { azimuth: 30, elevation: 15, color: '#fff2d8', size: 1, strength: 1.2 },
   haze: { density: 0.02, color: '' },
@@ -52,6 +59,7 @@ export const DEFAULTS = {
   water: { enabled: false, height: 0, color: '#3a3050', reflect: 0.7, waves: 0.3, speed: 1 },
   objects: [],
   quality: { steps: 120, bounces: 2, shadows: true, distance: 100 },
+  look: { style: 'soft', exposure: 1, saturation: 1, contrast: 1, bloom: 0, vignette: 0, grain: 0, posterize: 0, scanlines: 0 },
 };
 
 const MAX_OBJECTS = 24;
@@ -82,6 +90,9 @@ function material(m, fallback, where, problems) {
     shine: number(m.shine, fallback.shine, 1, 256),
     glow: number(m.glow, fallback.glow, 0, 1),
     bump: number(m.bump, fallback.bump, 0, 1),
+    glass: number(m.glass, fallback.glass ?? 0, 0, 1),
+    ior: number(m.ior, fallback.ior ?? 1.45, 1, 2.5),
+    iridescent: number(m.iridescent, fallback.iridescent ?? 0, 0, 1),
   };
 }
 
@@ -98,6 +109,10 @@ export function normalize(input) {
   const ground = s.ground || {};
   const water = s.water || {};
   const q = s.quality || {};
+  const stars = sky.stars || {};
+  const bow = sky.rainbow || {};
+  const look = s.look || {};
+  if (look.style !== undefined && !LOOK_STYLES.includes(look.style)) problems.push('look: no style "' + look.style + '" (' + LOOK_STYLES.join(', ') + ').');
 
   const scene = {
     camera: { position: vec3(cam.position, d.camera.position), target: vec3(cam.target, d.camera.target), fov: number(cam.fov, d.camera.fov, 10, 120) },
@@ -111,6 +126,9 @@ export function normalize(input) {
         color: hexColor(clouds.color, d.sky.clouds.color),
         shade: hexColor(clouds.shade, d.sky.clouds.shade),
       },
+      curve: number(sky.curve, d.sky.curve, 0.05, 4),
+      stars: { amount: number(stars.amount, 0, 0, 1), color: hexColor(stars.color, d.sky.stars.color) },
+      rainbow: { strength: number(bow.strength, 0, 0, 1), size: number(bow.size, d.sky.rainbow.size, 5, 80) },
     },
     sun: {
       azimuth: number(sun.azimuth, d.sun.azimuth, -360, 360),
@@ -139,6 +157,17 @@ export function normalize(input) {
       bounces: Math.round(number(q.bounces, d.quality.bounces, 1, 4)),
       shadows: q.shadows === undefined ? true : !!q.shadows,
       distance: number(q.distance, d.quality.distance, 5, 1000),
+    },
+    look: {
+      style: LOOK_STYLES.includes(look.style) ? look.style : d.look.style,
+      exposure: number(look.exposure, 1, 0.1, 4),
+      saturation: number(look.saturation, 1, 0, 3),
+      contrast: number(look.contrast, 1, 0.3, 2.5),
+      bloom: number(look.bloom, 0, 0, 2),
+      vignette: number(look.vignette, 0, 0, 1),
+      grain: number(look.grain, 0, 0, 1),
+      posterize: Math.round(number(look.posterize, 0, 0, 64)),
+      scanlines: number(look.scanlines, 0, 0, 1),
     },
   };
 
@@ -296,6 +325,8 @@ function pattern(m, height) {
 
 function materialBranch(m, q, height = 2) {
   const lines = ['vec3 q = ' + q + ';', 'col = ' + pattern(m, height) + ';', 'props = vec4(' + [m.reflect, m.shine, m.glow, 1].map(num).join(', ') + ');'];
+  if (m.glass > 0) lines.push('mGlass = ' + num(m.glass) + '; mIor = ' + num(m.ior) + ';');
+  if (m.iridescent > 0) lines.push('mIri = ' + num(m.iridescent) + ';');
   if (m.bump > 0) lines.push('n = normalize(n + ' + num(m.bump * 0.6) + ' * bumpAt(q * ' + num(m.scale * 4) + '));');
   return lines.join('\n    ');
 }
@@ -561,11 +592,25 @@ function toGLSL3({ fragment, pick }, volumes) {
 }
 
 // The scene as a fragment shader.
-const LOOK = `  vec3 col = render(ro, rd);
-  col = col / (1.0 + col * 0.15);
-  gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+// Developing the picture: exposure, a tone curve by look.style, then saturation, contrast and the finishing effects.
+function lookCode(l) {
+  const curve = {
+    soft: 'col = col / (1.0 + col * 0.15);',
+    filmic: 'col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);',
+    vivid: 'col = clamp(col * 1.1, 0.0, 1.0);',
+    flat: 'col = clamp(col, 0.0, 1.0);',
+  }[l.style];
+  const lines = ['  vec3 col = render(ro, rd) * ' + num(l.exposure) + ';', '  ' + curve, '  col = pow(max(col, 0.0), vec3(1.0 / 2.2));'];
+  if (l.style === 'vivid') lines.push('  col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.25);');
+  if (l.saturation !== 1) lines.push('  col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, ' + num(l.saturation) + ');');
+  if (l.contrast !== 1) lines.push('  col = (col - 0.5) * ' + num(l.contrast) + ' + 0.5;');
+  if (l.vignette > 0) lines.push('  col *= 1.0 - ' + num(l.vignette) + ' * smoothstep(0.3, 1.2, length(uv));');
+  if (l.scanlines > 0) lines.push('  col *= 1.0 - ' + num(l.scanlines * 0.5) + ' * (0.5 + 0.5 * cos(gl_FragCoord.y * 3.14159));');
+  if (l.grain > 0) lines.push('  col += (hash(vec3(gl_FragCoord.xy, fract(iTime) * 100.0)) - 0.5) * ' + num(l.grain * 0.2) + ';');
+  if (l.posterize > 0) lines.push('  col = floor(clamp(col, 0.0, 1.0) * ' + num(l.posterize) + ' + hash(vec3(gl_FragCoord.xy, 7.0)) * 0.999) / ' + num(l.posterize) + ';');
+  lines.push('  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);', '}', '');
+  return lines.join('\n');
 }
-`;
 const PICK = `  vec2 hit = trace(ro, rd);
   float id = hit.y < 0.0 || hit.y > 99.0 ? 0.0 : floor(hit.y + 0.5) + 1.0;
   gl_FragColor = vec4(id / 255.0, 0.0, 0.0, 1.0);
@@ -701,7 +746,7 @@ uniform vec2 iJitter;   // a sub-pixel offset per sample when a still is rendere
 uniform float iSelected; // the scene editor's chosen object + 1 (0 = none): drawn with a warm rim
 
 const int STEPS = ${quality.steps};
-const int BOUNCES = ${quality.bounces};
+const int BOUNCES = ${objects.some((o) => o.material.glass > 0) ? Math.max(quality.bounces + 2, 4) : quality.bounces};
 const float FAR = ${num(quality.distance)};
 const vec3 SUN = ${v3(sunDir.map((v) => v / Math.hypot(...sunDir)))};
 const vec3 SUN_COLOR = ${rgb(sun.color)} * ${num(sun.strength)};
@@ -712,8 +757,18 @@ ${COMMON}
 // Sky: from the horizon colour up to the top, a bright band of haze at the horizon, the sun and clouds.
 vec3 skyColor(vec3 rd, bool withSun) {
   float h = max(rd.y, 0.0);
-  vec3 col = mix(${rgb(sky.horizon)}, ${rgb(sky.top)}, pow(h, 0.5));
-  col = mix(col, ${rgb(sky.glow)}, exp(-abs(rd.y) * 14.0) * 0.9);
+  vec3 col = mix(${rgb(sky.horizon)}, ${rgb(sky.top)}, pow(h, ${num(sky.curve)}));
+  col = mix(col, ${rgb(sky.glow)}, exp(-abs(rd.y) * 14.0) * 0.9);${sky.stars.amount > 0 ? `
+  // Stars: a cell per direction, a few lit; they twinkle and fade into the horizon.
+  vec3 sc = rd * 220.0;
+  vec3 cell = floor(sc);
+  float star = step(1.0 - ${num(sky.stars.amount * 0.08)}, hash(cell));
+  float sd = length(fract(sc) - 0.5);
+  col += ${rgb(sky.stars.color)} * star * smoothstep(0.35, 0.0, sd) * (0.6 + 0.4 * sin(iTime * 3.0 + hash(cell + 3.0) * 30.0)) * smoothstep(0.0, 0.2, rd.y) * 2.0;` : ''}${sky.rainbow.strength > 0 ? `
+  // A rainbow: the bow round the point opposite the sun, red outside.
+  float bowAngle = degrees(acos(clamp(dot(rd, -SUN), -1.0, 1.0)));
+  float bt = (bowAngle - ${num(sky.rainbow.size - 2)}) / 4.0;
+  if (bt > 0.0 && bt < 1.0 && rd.y > -0.02) col += clamp(vec3(abs(bt * 6.0 - 3.0) - 1.0, 2.0 - abs(bt * 6.0 - 2.0), 2.0 - abs(bt * 6.0 - 4.0)), 0.0, 1.0).bgr * sin(bt * 3.14159) * ${num(sky.rainbow.strength * 0.7)};` : ''}
   float amount = ${num(sky.clouds.amount)};
   if (amount > 0.0 && rd.y > 0.0) {
     vec2 uv = rd.xz / (rd.y + 0.08) * ${num(0.6 / sky.clouds.scale)} + vec2(iTime * 0.01, 0.0);
@@ -723,7 +778,8 @@ vec3 skyColor(vec3 rd, bool withSun) {
     col = mix(col, cloud, cover * smoothstep(0.0, 0.12, rd.y));
   }
   float s = max(dot(rd, SUN), 0.0);
-  col += SUN_COLOR * pow(s, 8.0) * 0.25;
+  col += SUN_COLOR * pow(s, 8.0) * 0.25;${scene.look.bloom > 0 ? `
+  col += SUN_COLOR * (pow(s, 64.0) * 0.8 + pow(s, 600.0) * 2.0) * ${num(scene.look.bloom)};` : ''}
   if (withSun) col += SUN_COLOR * smoothstep(${num(1 - 0.0004 * sun.size * sun.size)}, 1.0, s) * 4.0;
   return col;
 }
@@ -768,9 +824,17 @@ float shadow(vec3 ro, vec3 rd) {
   return clamp(res, 0.0, 1.0);` : 'return 1.0;'}
 }
 
+// Set by material(): how much light passes through (glass), its index of refraction, and the rainbow sheen.
+float mGlass;
+float mIor;
+float mIri;
+
 // The surface at p: its colour and props = (reflect, shine, glow, specular). May bend n for bumps.
 void material(int id, vec3 p, inout vec3 n, out vec3 col, out vec4 props) {
   col = vec3(0.5);
+  mGlass = 0.0;
+  mIor = 1.45;
+  mIri = 0.0;
   props = vec4(0.0, 16.0, 0.0, 1.0);
 ${materials}
   ${materials ? 'else ' : ''}if (id == 100) {
@@ -789,6 +853,17 @@ vec3 waterNormal(vec3 p) {
   return normalize(vec3(-(hx - h) * w * 30.0, 1.0, -(hz - h) * w * 30.0));
 }
 
+// From inside a glass shape at p going along rd: where the ray leaves it (marching the distance inside).
+vec3 exitGlass(vec3 p, vec3 rd) {
+  float t = 0.01;
+  for (int i = 0; i < 64; i++) {
+    float d = map(p + rd * t).x;
+    if (d > 0.0) break;
+    t += max(-d, 0.01);
+  }
+  return p + rd * t;
+}
+
 vec3 render(vec3 ro, vec3 rd) {
   vec3 col = vec3(0.0);
   vec3 through = vec3(1.0);
@@ -803,6 +878,8 @@ vec3 render(vec3 ro, vec3 rd) {
     vec3 n;
     vec3 base;
     vec4 props;
+    mGlass = 0.0;
+    mIri = 0.0;
     if (id == 101) {
       n = waterNormal(p);
       base = ${rgb(water.color)};
@@ -810,6 +887,12 @@ vec3 render(vec3 ro, vec3 rd) {
     } else {
       n = id == 100 ? vec3(0.0, 1.0, 0.0) : normalAt(p);
       material(id, p, n, base, props);
+    }
+    float cosV = max(dot(n, -rd), 0.0);
+    if (mIri > 0.0) {
+      // Thin-film sheen (soap, CDs): the colour turns with the viewing angle.
+      vec3 film = 0.5 + 0.5 * cos(6.28318 * (cosV * 1.8 + vec3(0.0, 0.33, 0.67)));
+      base = mix(base, film, mIri);
     }
     float diffuse = max(dot(n, SUN), 0.0);
     float lit = diffuse > 0.0 ? shadow(p + n * 0.01, SUN) : 0.0;
@@ -824,6 +907,22 @@ vec3 render(vec3 ro, vec3 rd) {
     vec3 hazeCol = ${hazeColor};
     col += through * mix(surface * (1.0 - refl), hazeCol, fog);
     if (b == 0 && iSelected > 0.5 && abs(float(id) + 1.0 - iSelected) < 0.5) col += vec3(1.0, 0.7, 0.2) * (0.1 + 0.6 * pow(1.0 - max(dot(n, -rd), 0.0), 2.0));
+    if (mGlass > 0.0 && id < 100) {
+      // Glass: the reflection off the front as a sky look-up, the rest goes through, bent in and bent out.
+      float f0 = pow((mIor - 1.0) / (mIor + 1.0), 2.0);
+      float F = f0 + (1.0 - f0) * pow(1.0 - cosV, 5.0);
+      col += through * (1.0 - fog) * mGlass * F * skyColor(reflect(rd, n), true);
+      col -= through * (1.0 - fog) * mGlass * surface * (1.0 - refl);
+      col += through * (1.0 - fog) * SUN_COLOR * spec * lit * mGlass;
+      through *= (1.0 - fog) * mGlass * (1.0 - F) * mix(vec3(1.0), base, 0.6);
+      vec3 inside = refract(rd, n, 1.0 / mIor);
+      vec3 exitP = exitGlass(p - n * 0.003, inside);
+      vec3 n2 = normalAt(exitP);
+      vec3 leave = refract(inside, -n2, mIor);
+      rd = dot(leave, leave) < 0.01 ? reflect(inside, -n2) : leave;
+      ro = exitP + rd * 0.01;
+      continue;
+    }
     through *= refl * (1.0 - fog) * mix(vec3(1.0), base, id == 101 ? 0.3 : 0.5 * props.x);
     if (max(through.r, max(through.g, through.b)) < 0.02) break;
     ro = p + n * 0.003;
@@ -849,7 +948,7 @@ MAIN_HERE`;
 `;
   let out = {
     vertex: SCENE_VERTEX,
-    fragment: fragment.replace('MAIN_HERE', head + LOOK),
+    fragment: fragment.replace('MAIN_HERE', head + lookCode(scene.look)),
     pick: fragment.replace('MAIN_HERE', head + PICK),
   };
   if (volumes.length) out = toGLSL3(out, volumes);
@@ -867,6 +966,9 @@ export function sceneFormat(example = null) {
     'objects is a list (at most 24) of {name, shape, position [x,y,z], rotation [x,y,z] degrees, scale, spin (degrees a second about y), material, and the shape\'s own keys}. Shapes with their keys and defaults: ' + shapes.join('; ') + '.',
     'terrain is mountains: size = half its width, centred on position, height = the peaks; place it behind other things (e.g. position [0,0,-15], size 14) or around them. mesh draws a bank object by its name in "mesh" (only names from the bank list), size = its largest width.',
     'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
+    'material.glass 0 to 1 makes it see-through (glass, crystal balls, bubbles; ior 1 to 2.5 bends the view: 1.05 bubble, 1.5 glass, 2.4 diamond); material.iridescent 0 to 1 = a rainbow sheen that turns with the angle (CDs, soap bubbles, oil, beetles).',
+    'sky.curve shapes the gradient (low = the top colour comes down near the horizon: deep saturated skies; high = a wide pale band). sky.stars.amount 0 to 1 (night, space). sky.rainbow.strength 0 to 1 draws a bow opposite the sun (put the sun behind the camera, elevation under 40, to see it), size = its radius in degrees (42 is real).',
+    'look develops the picture: style ' + LOOK_STYLES.join(' | ') + ' (vivid = punchy clipped 90s 3D like Bryce or Poser: pair it with deep blue skies, checker floors, chrome, glass and pure red/yellow/blue; filmic = modern photographic: pair with soft studio skies, restrained colours, vignette, bloom, a little grain), exposure, saturation 0 to 3, contrast, bloom 0 to 2 (glow round the sun), vignette 0 to 1, grain 0 to 1, posterize (0 = off, else colour levels: 4 to 16 for an 8-bit or demo-scene look), scanlines 0 to 1 (CRT). Choose a look on purpose: retro or modern, never in between.',
     'ground.material is a material too. The camera looks from camera.position at camera.target with camera.fov degrees.',
     'Building things from parts: every object also takes op (' + OPS.join(', ') + '; default add). smooth melts the object into the objects before it in the list over blend metres (organic forms, snowdrifts, rocks). cut carves the object out of everything before it and draws nothing itself: windows, doors, arches, crenellation notches, hollows (put cuts right after what they cut, and keep them small so they do not cut the terrain). intersect keeps only the overlap with what came before. repeat {count [nx,ny,nz], spacing [sx,sy,sz]} draws a grid of copies centred on the object (fences, rows of windows, battlements, columns, stairs); ring {count, radius} draws count copies in a circle around the object\'s own Y axis (towers around a keep, standing stones, petals); rotation turns the whole ring. A copy costs nothing extra, so use them instead of many objects.',
     '2D (flat) fractals: set flat {type, center [x,y], zoom, iterations, julia [x,y] (the constant, julia only), power (2 to 8: z^power), inside (colour of points that never escape), color1, color2, color3 (the escape-time gradient), bands (how many times the gradient repeats), speed (colour cycling, 0 = still)}; defaults ' + JSON.stringify(FLAT) + '. type is one of ' + FLAT_TYPES.join(', ') + ' (or none for a 3D scene). A flat fractal fills the whole picture and replaces the 3D world, so use it when someone asks for a 2D or flat fractal, the Mandelbrot set or a Julia set; good Julia constants: [-0.8, 0.156], [-0.4, 0.6], [0.285, 0.01], [-0.70176, -0.3842]. Interesting Mandelbrot places: the whole set center [-0.5, 0] zoom 1, seahorse valley center [-0.7436, 0.1318] zoom 120, center [-0.16, 1.04] zoom 30, center [-1.25, 0.02] zoom 20. Deep zooms beyond about 50000 get blocky (single precision). For a 3D scene leave flat out.',

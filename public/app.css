@@ -290,6 +290,8 @@ summary { cursor: pointer; color: var(--muted); }
 .scene-item[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent); }
 .scene-item .muted { color: var(--muted); font-size: 11px; }
 .scene-inspector { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.scene-group legend { display: flex; align-items: center; gap: var(--s2); }
+.scene-remove { padding: 0 6px; line-height: 1.2; }
 .scene-group { margin: 0; padding: var(--s2); border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
 .scene-field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: var(--s2); font-size: var(--small); color: var(--muted); }
 .scene-range { display: flex; align-items: center; gap: var(--s2); min-width: 0; }

@@ -12,6 +12,9 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
   `transform`); uniforms in README. A new uniform = `Renderer.use()` + `draw()` + README + `Chat::SYSTEM`.
 - Scenes (`scene.js`): JSON → `normalize()` (clamps, reports problems) → `compile()` GLSL. A new shape or pattern =
   its SDF/pattern GLSL + `SHAPES`/`PATTERNS` + README (+ `PARAM_RANGES` in scene-editor.js for a new parameter).
+  Glass/iridescent set the `mGlass`/`mIor`/`mIri` globals in `material()`; glass refracts through `exitGlass` in
+  `render()`. The final picture = `lookCode(scene.look)`. A new world feature: normalize + GLSL only when switched on +
+  a `WORLD` section in scene-editor.js (optional ones carry on/add/remove) + `sceneFormat()`.
   The editor (`scene-editor.js`) edits the parsed JSON in place and writes it back (`stringify`); picking = the
   scene's `pick` shader drawn into 1×1 (`Renderer.pick`, `iJitter` moves the pixel), set only while the editors hold
   the scene's own shader. `Renderer.grab`/`onClick` hand stage drags/clicks to the editor.
