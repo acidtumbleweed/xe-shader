@@ -21,8 +21,18 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 - What gets drawn follows the vertex shader's attributes: `attribute vec2 position` = a quad over the canvas (add
   `attribute vec2 blade` for the grass field); `attribute vec3 model` + `uniform mat4 transform` = the spinning object.
 - Uniforms: `time`, `resolution`, and the Shadertoy names `iTime`, `iTimeDelta`, `iFrame`, `iResolution`, `iMouse`
-  (drag on the picture), `iChannel0`–`iChannel3` (the Textures tab). A Shadertoy shader works when it declares those
+  (drag on the picture), `iOrbit` (vec3: yaw, pitch, zoom; drag turns it, the wheel zooms, double-click resets),
+  `iChannel0`–`iChannel3` (the Textures tab). A Shadertoy shader works when it declares those
   and ends with `void main() { mainImage(gl_FragColor, gl_FragCoord.xy); }`.
+- **Scene** (the first tab) describes a Bryce-style scene as JSON and builds a ray-marching shader from it into the
+  editors (**Build** or Ctrl+Enter; the presets are a sunset sea, a vaporwave chessboard and a desert). Fields:
+  `camera` {position, target, fov}, `sky` {top, horizon, glow, clouds {amount, scale, color, shade}}, `sun`
+  {azimuth, elevation, color, size, strength}, `haze` {density, color}, `ground` {enabled, height, material},
+  `water` {enabled, height, color, reflect, waves, speed}, `quality` {steps, bounces, shadows, distance} and up to 24
+  `objects`: shape `sphere` (radius), `box` (size, round), `torus` (radius, thickness), `cylinder`/`cone` (radius,
+  height), `pyramid` (size, height), `octahedron` (radius), with position, rotation (degrees), scale, spin (degrees a
+  second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings),
+  scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
 - **Resolution** (toolbar): *Auto* renders as many pixels as keeps the frame rate smooth: it starts around two
   megapixels, renders fewer when frames come late and more when there's room. *Full*, *75%*, *50%* and *25%* fix
   the share of the screen's own pixels. The toolbar shows the frame rate and the size rendered.
@@ -37,6 +47,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 | `public/app.css` | All the styling (one dark theme) |
 | `public/js/main.js` | The main window: wires the renderer, editors, textures, bank, chat and sheets |
 | `public/js/renderer.js` | WebGL: the program, geometry (quad, grass, object), uniforms, channels, the frame loop |
+| `public/js/scene.js`, `scene-presets.js` | Scene JSON → checked scene → ray-marching GLSL; the preset scenes |
 | `public/js/resolution.js` | How many pixels to render (Auto and the fixed shares) |
 | `public/js/editor.js`, `glsl.js` | The code editor and its highlighting |
 | `public/js/channels.js` | Saved textures and the four channels |

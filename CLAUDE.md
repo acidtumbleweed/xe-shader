@@ -10,6 +10,8 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
   (refit on aspect change only, ≤ 2048 px), not its size. Keep per-frame work to uniforms + one draw call.
 - What a program draws follows its vertex attributes (`position` quad, `position`+`blade` grass, `model` object with
   `transform`); uniforms in README. A new uniform = `Renderer.use()` + `draw()` + README + `Chat::SYSTEM`.
+- Scenes (`scene.js`): JSON → `normalize()` (clamps, reports problems) → `compile()` GLSL. A new shape or pattern =
+  its SDF/pattern GLSL + `SHAPES`/`PATTERNS` + README.
 - Text from saved things or the AI goes in with textContent (`dom.js` `el()`); only the GLSL highlighter builds markup,
   from escaped text.
 - Server: every request in `XeShader\App` (the API list at its top). Saved lists go through `Storage::Update` (lock +

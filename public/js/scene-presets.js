@@ -1,0 +1,57 @@
+// Scenes to start from in the Scene tab. Each is the JSON the tab shows: change any of it and Build.
+
+export const SCENE_PRESETS = [
+  {
+    name: 'Sunset sea',
+    scene: {
+      camera: { position: [0, 2.2, 11], target: [0, 1.6, 0], fov: 55 },
+      sky: { top: '#6a4aa8', horizon: '#e898b0', glow: '#fff0dc', clouds: { amount: 0.75, scale: 1.2, color: '#ffc8d8', shade: '#9a5aa8' } },
+      sun: { azimuth: 10, elevation: 6, color: '#ffe8d0', size: 1.5, strength: 1.3 },
+      haze: { density: 0.012 },
+      ground: { enabled: false },
+      water: { enabled: true, height: 0, color: '#6a4a70', reflect: 0.45, waves: 0.25, speed: 1 },
+      objects: [
+        { name: 'Striped cone', shape: 'cone', radius: 0.8, height: 2.2, position: [-4, 1.1, -2], material: { pattern: 'spiral', scale: 6, color: '#ff4a5a', color2: '#ffffff', shine: 24 } },
+        { name: 'Candy column', shape: 'cylinder', radius: 0.9, height: 4.5, position: [0.5, 1.2, 0], rotation: [0, 0, -14], material: { pattern: 'spiral', scale: 1.6, color: '#ffa030', color2: '#80a8d8', reflect: 0.15, shine: 64 } },
+        { name: 'Gold box', shape: 'box', size: [2.2, 2.2, 2.2], round: 0.05, position: [-5, 5.2, -3], rotation: [15, 30, 0], spin: 12, material: { color: '#e8c820', reflect: 0.25, shine: 48 } },
+        { name: 'Green gem', shape: 'octahedron', radius: 1, position: [4, 4.2, -2], rotation: [0, 20, 10], spin: -20, material: { pattern: 'marble', scale: 1.5, color: '#2a5a2a', color2: '#8ae07a', reflect: 0.2, shine: 96 } },
+        { name: 'Chrome ball', shape: 'sphere', radius: 1.3, position: [7.5, 2.6, -1], material: { color: '#c8a8d8', reflect: 0.85, shine: 128 } },
+      ],
+      quality: { steps: 120, bounces: 3, shadows: true, distance: 120 },
+    },
+  },
+  {
+    name: 'Vaporwave chessboard',
+    scene: {
+      camera: { position: [0, 2, 10], target: [0, 2.2, 0], fov: 55 },
+      sky: { top: '#5a3aa8', horizon: '#ff9a50', glow: '#a0ffc8', clouds: { amount: 0, scale: 1, color: '#ffffff', shade: '#ffffff' } },
+      sun: { azimuth: -20, elevation: 35, color: '#ffffff', size: 0, strength: 1.1 },
+      haze: { density: 0.015, color: '#c0a0e0' },
+      ground: { enabled: true, height: 0, material: { pattern: 'checker', scale: 0.5, color: '#ff40d0', color2: '#f8f0ff', reflect: 0.35, shine: 96 } },
+      objects: [
+        { name: 'Portal', shape: 'torus', radius: 3, thickness: 0.45, position: [0, 3, 0], rotation: [90, 0, 0], material: { pattern: 'marble', scale: 1.2, color: '#a040c0', color2: '#f0c0ff', reflect: 0.3, shine: 80, bump: 0.3 } },
+        { name: 'Column', shape: 'cylinder', radius: 0.35, height: 2, position: [0, 1, -4], material: { pattern: 'marble', scale: 2, color: '#808080', color2: '#d0d0d0', shine: 16 } },
+        { name: 'Bust', shape: 'sphere', radius: 0.5, position: [0, 2.5, -4], material: { pattern: 'marble', scale: 2, color: '#909090', color2: '#e0e0e0', shine: 16 } },
+        { name: 'Planet', shape: 'sphere', radius: 2.5, position: [8, 9, -12], material: { pattern: 'stripes', scale: 1.5, color: '#4a3020', color2: '#8a6040', bump: 0.2 } },
+        { name: 'Eye', shape: 'sphere', radius: 1.4, position: [-6, 8, -8], material: { pattern: 'rings', scale: 0.6, color: '#e8e0f0', color2: '#8040a0', shine: 64 } },
+      ],
+      quality: { steps: 120, bounces: 2, shadows: true, distance: 120 },
+    },
+  },
+  {
+    name: 'Desert noon',
+    scene: {
+      camera: { position: [0, 1.8, 9], target: [0, 1.2, 0], fov: 50 },
+      sky: { top: '#2a5aa8', horizon: '#c8d8f0', glow: '#ffffff', clouds: { amount: 0.35, scale: 0.8, color: '#ffffff', shade: '#a0b0c8' } },
+      sun: { azimuth: 140, elevation: 55, color: '#fff8e8', size: 1, strength: 1.6 },
+      haze: { density: 0.01 },
+      ground: { enabled: true, height: 0, material: { pattern: 'clouds', scale: 0.4, color: '#d8b080', color2: '#b08050', bump: 0.4 } },
+      objects: [
+        { name: 'Pyramid', shape: 'pyramid', size: 6, height: 4, position: [-3, 0, -10], material: { pattern: 'noise', scale: 2, color: '#e0c090', color2: '#c0a070', bump: 0.3 } },
+        { name: 'Obelisk', shape: 'box', size: [0.6, 4, 0.6], position: [2.5, 2, -3], material: { pattern: 'marble', scale: 1, color: '#303040', color2: '#606878', reflect: 0.2, shine: 64 } },
+        { name: 'Glass ball', shape: 'sphere', radius: 0.8, position: [0, 0.8, 1], material: { color: '#a0d0ff', reflect: 0.7, shine: 128 } },
+      ],
+      quality: { steps: 120, bounces: 2, shadows: true, distance: 150 },
+    },
+  },
+];

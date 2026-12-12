@@ -6,6 +6,8 @@ import { Resolution } from '../public/js/resolution.js';
 import { findShaders } from '../public/js/chat.js';
 import { EXAMPLES } from '../public/js/examples.js';
 import { PRESETS } from '../public/js/object-presets.js';
+import { compile, normalize } from '../public/js/scene.js';
+import { SCENE_PRESETS } from '../public/js/scene-presets.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -89,6 +91,22 @@ test('chat: shader blocks are found by stage, an unclosed one runs to the end', 
 
 test('examples have both stages', () => {
   for (const e of EXAMPLES) assert.ok(e.vertex.includes('main') && e.fragment.includes('main'), e.name);
+});
+
+test('scene: every preset compiles to both stages with no problems', () => {
+  for (const p of SCENE_PRESETS) {
+    const out = compile(p.scene);
+    assert.deepEqual(out.problems, [], p.name);
+    assert.ok(out.fragment.includes('void main') && out.vertex.includes('position'), p.name);
+  }
+});
+
+test('scene: unknown shapes and patterns are reported, numbers clamped', () => {
+  const { scene, problems } = normalize({ objects: [{ shape: 'teapot' }, { shape: 'sphere', material: { pattern: 'zebra' } }],
+    quality: { steps: 99999 } });
+  assert.ok(problems.some(t => t.includes('teapot')));
+  assert.ok(problems.some(t => t.includes('zebra')));
+  assert.ok(scene.quality.steps <= 400);
 });
 
 console.log('\n' + passed + ' passed');

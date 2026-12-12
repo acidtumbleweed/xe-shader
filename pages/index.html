@@ -21,10 +21,22 @@
         <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the editor" tabindex="0"></div>
         <aside class="panel" id="editor-panel">
             <nav class="tabs" role="tablist" id="editor-tabs">
+                <button type="button" role="tab" data-tab="scene">Scene</button>
                 <button type="button" role="tab" data-tab="shaders">Shaders</button>
                 <button type="button" role="tab" data-tab="textures">Textures</button>
                 <button type="button" role="tab" data-tab="ai">AI</button>
             </nav>
+
+            <section class="panel-body scene" data-panel="scene" hidden>
+                <div class="row">
+                    <select id="scene-presets" class="select" aria-label="Start from a scene"></select>
+                    <span class="spacer"></span>
+                    <button type="button" class="button primary" id="scene-build" title="Turn the scene into shaders and run them (Ctrl+Enter)">Build</button>
+                </div>
+                <p class="hint">A scene is JSON: sky, sun, haze, ground, water, camera and objects (sphere, box, torus, cylinder, cone, pyramid, octahedron), each with a material. Build turns it into the shaders in the Shaders tab. Drag the picture to look around, scroll to zoom, double-click to reset.</p>
+                <textarea id="scene-json" class="input mono grow scene-json" spellcheck="false" aria-label="Scene"></textarea>
+                <pre class="shader-error" id="scene-problems"></pre>
+            </section>
 
             <section class="panel-body shaders" data-panel="shaders">
                 <div class="row">

@@ -156,6 +156,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .panel > .tabs { flex: none; padding: 0 var(--s2); border-bottom: 1px solid var(--border); }
 .panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s3); }
 .panel-body.shaders { overflow: hidden; }
+.scene-json { min-height: 200px; resize: none; font: var(--small)/1.5 var(--mono); tab-size: 2; white-space: pre; background: var(--code-bg); }
 .editor-block { display: flex; flex-direction: column; gap: var(--s1); min-height: 0; flex: 0 0 34%; }
 .editor-block.grow { flex: 1 1 0; }
 .editor-block .code { flex: 1; min-height: 80px; }

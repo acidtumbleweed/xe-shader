@@ -63,6 +63,7 @@ export class Renderer {
     this.last = this.start;
     this.frameCount = 0;
     this.mouse = new Float32Array(4);
+    this.orbit = new Float32Array([0, 0, 1]);   // iOrbit: yaw and pitch in radians from dragging, zoom from the wheel
     this.channels = new Array(CHANNELS).fill(null);   // { texture, image, width, height }
     this.fitAspect = 0;
 
@@ -161,6 +162,10 @@ export class Renderer {
     });
     this.canvas.addEventListener('pointermove', (e) => {
       if (this.mouse[2] > 0) {
+        // iOrbit: a drag turns the camera of shaders that use it (scenes do); a double-click puts it back.
+        const r = this.canvas.getBoundingClientRect();
+        this.orbit[0] += (e.movementX / r.width) * Math.PI * 1.5;
+        this.orbit[1] = Math.max(-1.4, Math.min(1.4, this.orbit[1] + (e.movementY / r.height) * Math.PI));
         const [x, y] = toBuffer(e);
         this.mouse[0] = x;
         this.mouse[1] = y;
@@ -171,6 +176,11 @@ export class Renderer {
       this.mouse[3] = -Math.abs(this.mouse[3]);
     };
     this.canvas.addEventListener('pointerup', release);
+    this.canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.orbit[2] = Math.max(0.1, Math.min(10, this.orbit[2] * Math.exp(e.deltaY * 0.001)));
+    }, { passive: false });
+    this.canvas.addEventListener('dblclick', () => this.orbit.set([0, 0, 1]));
     this.canvas.addEventListener('pointercancel', release);
   }
 
@@ -234,6 +244,7 @@ export class Renderer {
       timeDelta: u('iTimeDelta'),
       frame: u('iFrame'),
       mouse: u('iMouse'),
+      orbit: u('iOrbit'),
       transform: u('transform'),
       channels: Array.from({ length: CHANNELS }, (_, i) => u('iChannel' + i)),
     };
@@ -303,6 +314,7 @@ export class Renderer {
     if (a.timeDelta) gl.uniform1f(a.timeDelta, dt / 1000);
     if (a.frame) gl.uniform1i(a.frame, this.frameCount);
     if (a.mouse) gl.uniform4fv(a.mouse, this.mouse);
+    if (a.orbit) gl.uniform3fv(a.orbit, this.orbit);
     if (a.transform) gl.uniformMatrix4fv(a.transform, false, this.objectMatrix(seconds, w / Math.max(h, 1)));
     for (let i = 0; i < CHANNELS; i++) {
       if (a.channels[i]) {

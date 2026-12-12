@@ -1,0 +1,487 @@
+// Scenes in the spirit of Bryce: a sky with haze and clouds, a sun, ground and water that reach the horizon, and
+// shapes with materials, drawn by ray marching. A scene is plain JSON (the Scene tab, scene-presets.js); compile()
+// turns it into the GLSL that goes in the editors, so the shader can still be read and changed by hand.
+//
+// Everything a scene can say, with its defaults, is in DEFAULTS / SHAPES / PATTERNS below; normalize() fills in the
+// defaults, clamps numbers and lists what it couldn't use. Every number that reaches the GLSL goes through num().
+
+export const SHAPES = {
+  sphere: { radius: 1 },
+  box: { size: [1, 1, 1], round: 0 },
+  torus: { radius: 1, thickness: 0.25 },
+  cylinder: { radius: 0.5, height: 2 },
+  cone: { radius: 0.6, height: 1.5 },
+  pyramid: { size: 1, height: 1 },
+  octahedron: { radius: 1 },
+};
+
+export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings'];
+
+const MATERIAL = { color: '#c0c0c0', color2: '#404040', pattern: 'solid', scale: 1, reflect: 0, shine: 32, glow: 0, bump: 0 };
+
+export const DEFAULTS = {
+  camera: { position: [0, 1.6, 8], target: [0, 1, 0], fov: 50 },
+  sky: {
+    top: '#4a3d8f', horizon: '#f0a0b0', glow: '#fff0d0',
+    clouds: { amount: 0.5, scale: 1, color: '#ffd8e8', shade: '#8a5a9a' },
+  },
+  sun: { azimuth: 30, elevation: 15, color: '#fff2d8', size: 1, strength: 1.2 },
+  haze: { density: 0.02, color: '' },
+  ground: { enabled: true, height: 0, material: { ...MATERIAL, color: '#806a70', pattern: 'noise', color2: '#5a4a50', scale: 0.5 } },
+  water: { enabled: false, height: 0, color: '#3a3050', reflect: 0.7, waves: 0.3, speed: 1 },
+  objects: [],
+  quality: { steps: 120, bounces: 2, shadows: true, distance: 100 },
+};
+
+const MAX_OBJECTS = 24;
+
+function hexColor(value, fallback) {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
+}
+
+function number(value, fallback, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function vec3(value, fallback, limit = 1000) {
+  return Array.isArray(value) && value.length === 3 ? value.map((v, i) => number(v, fallback[i], -limit, limit)) : fallback.slice();
+}
+
+function material(m, fallback, where, problems) {
+  m = m && typeof m === 'object' ? m : {};
+  const pattern = PATTERNS.includes(m.pattern) ? m.pattern : fallback.pattern;
+  if (m.pattern !== undefined && !PATTERNS.includes(m.pattern)) problems.push(where + ': no pattern "' + m.pattern + '" (' + PATTERNS.join(', ') + ').');
+  return {
+    color: hexColor(m.color, fallback.color),
+    color2: hexColor(m.color2, fallback.color2),
+    pattern,
+    scale: number(m.scale, fallback.scale, 0.01, 100),
+    reflect: number(m.reflect, fallback.reflect, 0, 1),
+    shine: number(m.shine, fallback.shine, 1, 256),
+    glow: number(m.glow, fallback.glow, 0, 1),
+    bump: number(m.bump, fallback.bump, 0, 1),
+  };
+}
+
+// The scene with every default filled in and every number in range. problems = what was left out, and why.
+export function normalize(input) {
+  const problems = [];
+  const s = input && typeof input === 'object' ? input : {};
+  const d = DEFAULTS;
+  const cam = s.camera || {};
+  const sky = s.sky || {};
+  const clouds = sky.clouds || {};
+  const sun = s.sun || {};
+  const haze = s.haze || {};
+  const ground = s.ground || {};
+  const water = s.water || {};
+  const q = s.quality || {};
+
+  const scene = {
+    camera: { position: vec3(cam.position, d.camera.position), target: vec3(cam.target, d.camera.target), fov: number(cam.fov, d.camera.fov, 10, 120) },
+    sky: {
+      top: hexColor(sky.top, d.sky.top),
+      horizon: hexColor(sky.horizon, d.sky.horizon),
+      glow: hexColor(sky.glow, d.sky.glow),
+      clouds: {
+        amount: number(clouds.amount, d.sky.clouds.amount, 0, 1),
+        scale: number(clouds.scale, d.sky.clouds.scale, 0.1, 10),
+        color: hexColor(clouds.color, d.sky.clouds.color),
+        shade: hexColor(clouds.shade, d.sky.clouds.shade),
+      },
+    },
+    sun: {
+      azimuth: number(sun.azimuth, d.sun.azimuth, -360, 360),
+      elevation: number(sun.elevation, d.sun.elevation, -10, 90),
+      color: hexColor(sun.color, d.sun.color),
+      size: number(sun.size, d.sun.size, 0, 10),
+      strength: number(sun.strength, d.sun.strength, 0, 4),
+    },
+    haze: { density: number(haze.density, d.haze.density, 0, 1), color: hexColor(haze.color, '') },
+    ground: {
+      enabled: ground.enabled === undefined ? d.ground.enabled : !!ground.enabled,
+      height: number(ground.height, d.ground.height, -100, 100),
+      material: material(ground.material, d.ground.material, 'ground', problems),
+    },
+    water: {
+      enabled: !!(water.enabled ?? d.water.enabled),
+      height: number(water.height, d.water.height, -100, 100),
+      color: hexColor(water.color, d.water.color),
+      reflect: number(water.reflect, d.water.reflect, 0, 1),
+      waves: number(water.waves, d.water.waves, 0, 2),
+      speed: number(water.speed, d.water.speed, 0, 10),
+    },
+    objects: [],
+    quality: {
+      steps: Math.round(number(q.steps, d.quality.steps, 16, 400)),
+      bounces: Math.round(number(q.bounces, d.quality.bounces, 1, 4)),
+      shadows: q.shadows === undefined ? true : !!q.shadows,
+      distance: number(q.distance, d.quality.distance, 5, 1000),
+    },
+  };
+
+  const objects = Array.isArray(s.objects) ? s.objects : [];
+  if (objects.length > MAX_OBJECTS) problems.push('Only the first ' + MAX_OBJECTS + ' objects are drawn.');
+  objects.slice(0, MAX_OBJECTS).forEach((o, i) => {
+    const where = 'object ' + (i + 1) + (o && o.name ? ' (' + o.name + ')' : '');
+    if (!o || !SHAPES[o.shape]) {
+      problems.push(where + ': no shape "' + (o && o.shape) + '" (' + Object.keys(SHAPES).join(', ') + ').');
+      return;
+    }
+    const shape = SHAPES[o.shape];
+    const params = {};
+    for (const [key, def] of Object.entries(shape)) {
+      params[key] = Array.isArray(def) ? vec3(o[key], def, 100).map((v) => Math.max(0.001, v)) : number(o[key], def, key === 'round' ? 0 : 0.001, 100);
+    }
+    scene.objects.push({
+      name: typeof o.name === 'string' ? o.name.slice(0, 60) : '',
+      shape: o.shape,
+      params,
+      position: vec3(o.position, [0, 1, 0]),
+      rotation: vec3(o.rotation, [0, 0, 0], 3600),
+      scale: number(o.scale, 1, 0.001, 100),
+      spin: number(o.spin, 0, -720, 720),
+      material: material(o.material, MATERIAL, where, problems),
+    });
+  });
+  return { scene, problems };
+}
+
+// A number as a GLSL float literal: always a decimal point, never an exponent.
+export function num(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '0.0';
+  let s = (Math.round(v * 10000) / 10000).toFixed(4).replace(/0+$/, '');
+  if (s.endsWith('.')) s += '0';
+  return s === '-0.0' ? '0.0' : s;
+}
+
+function rgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  // sRGB → linear, so lighting adds up the way light does; the shader goes back to sRGB at the end.
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.pow(v / 255, 2.2));
+  return 'vec3(' + c.map(num).join(', ') + ')';
+}
+
+const v3 = (a) => 'vec3(' + a.map(num).join(', ') + ')';
+
+// The inverse of the object's rotation (X, then Y, then Z, in degrees) as a GLSL mat3: world → object space.
+function inverseRotation([ax, ay, az]) {
+  const [x, y, z] = [ax, ay, az].map((deg) => (deg * Math.PI) / 180);
+  const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
+  const rx = [[1, 0, 0], [0, cx, -sx], [0, sx, cx]];
+  const ry = [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]];
+  const rz = [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]];
+  const mul = (a, b) => a.map((row) => [0, 1, 2].map((c) => row[0] * b[0][c] + row[1] * b[1][c] + row[2] * b[2][c]));
+  const r = mul(rz, mul(ry, rx));
+  // The inverse of a rotation is its transpose; GLSL's mat3() takes columns, so the columns of rᵀ are r's rows.
+  return 'mat3(' + r.flat().map(num).join(', ') + ')';
+}
+
+function local(o) {
+  const move = '(p - ' + v3(o.position) + ')';
+  const spun = o.spin ? 'rotY(' + num((-o.spin * Math.PI) / 180) + ' * iTime) * ' + move : move;
+  const turned = o.rotation.every((a) => a === 0) ? spun : inverseRotation(o.rotation) + ' * (' + spun + ')';
+  return o.scale === 1 ? turned : '(' + turned + ') / ' + num(o.scale);
+}
+
+function distance(o) {
+  const p = o.params;
+  const call = {
+    sphere: () => 'length(q) - ' + num(p.radius),
+    box: () => 'sdBox(q, ' + v3(p.size.map((v) => v / 2)) + ', ' + num(p.round) + ')',
+    torus: () => 'sdTorus(q, ' + num(p.radius) + ', ' + num(p.thickness) + ')',
+    cylinder: () => 'sdCylinder(q, ' + num(p.radius) + ', ' + num(p.height / 2) + ')',
+    cone: () => 'sdCone(q, ' + num(p.height / 2) + ', ' + num(p.radius) + ')',
+    pyramid: () => 'sdPyramid(q / ' + num(p.size) + ', ' + num(p.height / p.size) + ') * ' + num(p.size),
+    octahedron: () => 'sdOctahedron(q, ' + num(p.radius) + ')',
+  }[o.shape]();
+  return o.scale === 1 ? call : '(' + call + ') * ' + num(o.scale);
+}
+
+function pattern(m) {
+  const s = num(m.scale);
+  const c1 = rgb(m.color);
+  const c2 = rgb(m.color2);
+  const mix = (t) => 'mix(' + c1 + ', ' + c2 + ', ' + t + ')';
+  switch (m.pattern) {
+    case 'stripes': return mix('step(0.5, fract(q.y * ' + s + '))');
+    case 'spiral': return mix('step(0.5, fract(q.y * ' + s + ' + atan(q.z, q.x) * 0.15915))');
+    case 'checker': return mix('mod(floor(q.x * ' + s + ') + floor(q.y * ' + s + ' + 0.001) + floor(q.z * ' + s + '), 2.0)');
+    case 'marble': return mix('pow(0.5 + 0.5 * sin(q.x * ' + s + ' * 3.0 + fbm(q * ' + s + ') * 6.0), 0.7)');
+    case 'clouds': return mix('smoothstep(0.3, 0.7, fbm(q * ' + s + '))');
+    case 'noise': return mix('noise(q * ' + s + ' * 4.0)');
+    case 'rings': return mix('step(0.5, fract(length(q.xz) * ' + s + ' * 4.0 + fbm(q * ' + s + ') * 0.6))');
+    default: return c1;
+  }
+}
+
+function materialBranch(m, q) {
+  const lines = ['vec3 q = ' + q + ';', 'col = ' + pattern(m) + ';', 'props = vec4(' + [m.reflect, m.shine, m.glow, 1].map(num).join(', ') + ');'];
+  if (m.bump > 0) lines.push('n = normalize(n + ' + num(m.bump * 0.6) + ' * bumpAt(q * ' + num(m.scale * 4) + '));');
+  return lines.join('\n    ');
+}
+
+const COMMON = `
+float hash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), f.x),
+                 mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), f.x),
+                 mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+
+float fbm(vec3 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * noise(p);
+    p = p * 2.03 + vec3(1.7, 9.2, 3.1);
+    a *= 0.5;
+  }
+  return v;
+}
+
+vec3 bumpAt(vec3 p) {
+  float e = 0.05;
+  float c = noise(p);
+  return vec3(noise(p + vec3(e, 0.0, 0.0)) - c, noise(p + vec3(0.0, e, 0.0)) - c, noise(p + vec3(0.0, 0.0, e)) - c) / e * 0.1;
+}
+
+mat3 rotY(float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
+}
+
+float sdBox(vec3 p, vec3 b, float r) {
+  vec3 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+
+float sdTorus(vec3 p, float R, float r) {
+  return length(vec2(length(p.xz) - R, p.y)) - r;
+}
+
+float sdCylinder(vec3 p, float r, float h) {
+  vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h);
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+
+float sdCone(vec3 p, float h, float r) {
+  vec2 q = vec2(length(p.xz), p.y);
+  vec2 k1 = vec2(0.0, h);
+  vec2 k2 = vec2(-r, 2.0 * h);
+  vec2 ca = vec2(q.x - min(q.x, q.y < 0.0 ? r : 0.0), abs(q.y) - h);
+  vec2 cb = q - k1 + k2 * clamp(dot(k1 - q, k2) / dot(k2, k2), 0.0, 1.0);
+  float s = (cb.x < 0.0 && ca.y < 0.0) ? -1.0 : 1.0;
+  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));
+}
+
+float sdPyramid(vec3 p, float h) {
+  float m2 = h * h + 0.25;
+  p.xz = abs(p.xz);
+  p.xz = (p.z > p.x) ? p.zx : p.xz;
+  p.xz -= 0.5;
+  vec3 q = vec3(p.z, h * p.y - 0.5 * p.x, h * p.x + 0.5 * p.y);
+  float s = max(-q.x, 0.0);
+  float t = clamp((q.y - 0.5 * p.z) / (m2 + 0.25), 0.0, 1.0);
+  float a = m2 * (q.x + s) * (q.x + s) + q.y * q.y;
+  float b = m2 * (q.x + 0.5 * t) * (q.x + 0.5 * t) + (q.y - m2 * t) * (q.y - m2 * t);
+  float d2 = min(q.y, -q.x * m2 - q.y * 0.5) > 0.0 ? 0.0 : min(a, b);
+  return sqrt((d2 + q.z * q.z) / m2) * sign(max(q.z, -p.y));
+}
+
+float sdOctahedron(vec3 p, float s) {
+  p = abs(p);
+  return (p.x + p.y + p.z - s) * 0.57735027;
+}
+`;
+
+// The vertex shader every scene uses: a quad over the canvas.
+export const SCENE_VERTEX = `precision mediump float;
+attribute vec2 position;
+void main() {
+  gl_Position = vec4(position, 0.0, 1.0);
+}
+`;
+
+// The scene as a fragment shader.
+export function compile(input) {
+  const { scene, problems } = normalize(input);
+  const { camera, sky, sun, haze, ground, water, objects, quality } = scene;
+  const az = (sun.azimuth * Math.PI) / 180;
+  const el = (sun.elevation * Math.PI) / 180;
+  const sunDir = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
+  const hazeColor = haze.color ? rgb(haze.color) : 'mix(' + rgb(sky.horizon) + ', ' + rgb(sky.glow) + ', 0.5)';
+
+  const map = objects.length
+    ? objects.map((o, i) => '  { vec3 q = ' + local(o) + ';\n    float d = ' + distance(o) + ';\n    if (d < best.x) best = vec2(d, ' + num(i) + '); }').join('\n')
+    : '';
+  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o)) + '\n  }').join('\n');
+
+  const fragment = `// Made from a scene (the Scene tab). Building the scene again replaces this text.
+// Drag the picture to look around, scroll to move closer, double-click to put the camera back.
+precision highp float;
+uniform vec3 iResolution;
+uniform float iTime;
+uniform vec3 iOrbit;
+
+const int STEPS = ${quality.steps};
+const int BOUNCES = ${quality.bounces};
+const float FAR = ${num(quality.distance)};
+const vec3 SUN = ${v3(sunDir.map((v) => v / Math.hypot(...sunDir)))};
+const vec3 SUN_COLOR = ${rgb(sun.color)} * ${num(sun.strength)};
+const float GROUND_Y = ${num(ground.height)};
+const float WATER_Y = ${num(water.height)};
+const float HAZE = ${num(haze.density)};
+${COMMON}
+// Sky: from the horizon colour up to the top, a bright band of haze at the horizon, the sun and clouds.
+vec3 skyColor(vec3 rd, bool withSun) {
+  float h = max(rd.y, 0.0);
+  vec3 col = mix(${rgb(sky.horizon)}, ${rgb(sky.top)}, pow(h, 0.5));
+  col = mix(col, ${rgb(sky.glow)}, exp(-abs(rd.y) * 14.0) * 0.9);
+  float amount = ${num(sky.clouds.amount)};
+  if (amount > 0.0 && rd.y > 0.0) {
+    vec2 uv = rd.xz / (rd.y + 0.08) * ${num(0.6 / sky.clouds.scale)} + vec2(iTime * 0.01, 0.0);
+    float c = fbm(vec3(uv * vec2(1.0, 2.2), 0.0));
+    float cover = smoothstep(1.0 - amount, 1.0 - amount + 0.35, c);
+    vec3 cloud = mix(${rgb(sky.clouds.shade)}, ${rgb(sky.clouds.color)}, smoothstep(0.35, 0.85, c));
+    col = mix(col, cloud, cover * smoothstep(0.0, 0.12, rd.y));
+  }
+  float s = max(dot(rd, SUN), 0.0);
+  col += SUN_COLOR * pow(s, 8.0) * 0.25;
+  if (withSun) col += SUN_COLOR * smoothstep(${num(1 - 0.0004 * sun.size * sun.size)}, 1.0, s) * 4.0;
+  return col;
+}
+
+// The shapes: x = distance to the nearest one, y = which one.
+vec2 map(vec3 p) {
+  vec2 best = vec2(FAR, -1.0);
+${map}
+  return best;
+}
+
+vec3 normalAt(vec3 p) {
+  vec2 e = vec2(0.0005, -0.0005);
+  return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
+}
+
+// What the ray hits: x = how far, y = what (0.. shapes, 100 ground, 101 water, -1 nothing).
+vec2 trace(vec3 ro, vec3 rd) {
+  vec2 hit = vec2(FAR, -1.0);
+  ${ground.enabled ? 'if (rd.y < 0.0 && ro.y > GROUND_Y) { float t = (GROUND_Y - ro.y) / rd.y; if (t < hit.x) hit = vec2(t, 100.0); }' : ''}
+  ${water.enabled ? 'if (rd.y < 0.0 && ro.y > WATER_Y) { float t = (WATER_Y - ro.y) / rd.y; if (t < hit.x) hit = vec2(t, 101.0); }' : ''}
+  ${objects.length ? `float t = 0.0;
+  for (int i = 0; i < STEPS; i++) {
+    vec2 d = map(ro + rd * t);
+    if (d.x < 0.0005 * t + 0.0005) { if (t < hit.x) hit = vec2(t, d.y); break; }
+    t += d.x;
+    if (t > hit.x) break;
+  }` : ''}
+  return hit;
+}
+
+float shadow(vec3 ro, vec3 rd) {
+  ${objects.length && quality.shadows ? `float res = 1.0;
+  float t = 0.02;
+  for (int i = 0; i < 48; i++) {
+    float h = map(ro + rd * t).x;
+    res = min(res, 10.0 * h / t);
+    t += clamp(h, 0.02, 0.5);
+    if (res < 0.01 || t > 30.0) break;
+  }
+  return clamp(res, 0.0, 1.0);` : 'return 1.0;'}
+}
+
+// The surface at p: its colour and props = (reflect, shine, glow, specular). May bend n for bumps.
+void material(int id, vec3 p, inout vec3 n, out vec3 col, out vec4 props) {
+  col = vec3(0.5);
+  props = vec4(0.0, 16.0, 0.0, 1.0);
+${materials}
+  ${materials ? 'else ' : ''}if (id == 100) {
+    ${materialBranch(ground.material, 'p')}
+  }
+}
+
+vec3 waterNormal(vec3 p) {
+  float w = ${num(water.waves)};
+  float t = iTime * ${num(water.speed * 0.4)};
+  vec2 e = vec2(0.02, 0.0);
+  vec3 q = vec3(p.x * 1.6, t, p.z * 1.6);
+  float h = fbm(q);
+  float hx = fbm(q + e.xyy);
+  float hz = fbm(q + e.yyx);
+  return normalize(vec3(-(hx - h) * w * 30.0, 1.0, -(hz - h) * w * 30.0));
+}
+
+vec3 render(vec3 ro, vec3 rd) {
+  vec3 col = vec3(0.0);
+  vec3 through = vec3(1.0);
+  for (int b = 0; b < BOUNCES; b++) {
+    vec2 hit = trace(ro, rd);
+    if (hit.y < 0.0) {
+      col += through * skyColor(rd, true);
+      break;
+    }
+    vec3 p = ro + rd * hit.x;
+    int id = int(hit.y + 0.5);
+    vec3 n;
+    vec3 base;
+    vec4 props;
+    if (id == 101) {
+      n = waterNormal(p);
+      base = ${rgb(water.color)};
+      props = vec4(${num(water.reflect)}, 128.0, 0.0, 1.0);
+    } else {
+      n = id == 100 ? vec3(0.0, 1.0, 0.0) : normalAt(p);
+      material(id, p, n, base, props);
+    }
+    float diffuse = max(dot(n, SUN), 0.0);
+    float lit = diffuse > 0.0 ? shadow(p + n * 0.01, SUN) : 0.0;
+    vec3 ambient = mix(${rgb(sky.horizon)}, ${rgb(sky.top)}, 0.5 + 0.5 * n.y) * 0.35;
+    vec3 h = normalize(SUN - rd);
+    float spec = pow(max(dot(n, h), 0.0), props.y) * props.w * (props.y / 32.0 + 0.5);
+    vec3 surface = base * (ambient + SUN_COLOR * diffuse * lit) * (1.0 - props.z) + base * props.z * 1.5 + SUN_COLOR * spec * lit;
+    // Glancing angles reflect more (Fresnel), which is what makes water and floors shine towards the horizon.
+    float fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+    float refl = clamp(props.x + (id == 101 ? fresnel * (1.0 - props.x) : fresnel * props.x), 0.0, 1.0);
+    float fog = 1.0 - exp(-HAZE * hit.x);
+    vec3 hazeCol = ${hazeColor};
+    col += through * mix(surface * (1.0 - refl), hazeCol, fog);
+    through *= refl * (1.0 - fog) * mix(vec3(1.0), base, id == 101 ? 0.3 : 0.5 * props.x);
+    if (max(through.r, max(through.g, through.b)) < 0.02) break;
+    ro = p + n * 0.003;
+    rd = reflect(rd, n);
+  }
+  return col;
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * iResolution.xy) / iResolution.y;
+  vec3 target = ${v3(camera.target)};
+  vec3 offset = ${v3(camera.position)} - target;
+  float dist = length(offset) * iOrbit.z;
+  float yaw = atan(offset.x, offset.z) - iOrbit.x;
+  float pitch = clamp(asin(offset.y / length(offset)) + iOrbit.y, -1.45, 1.45);
+  vec3 ro = target + dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));
+  vec3 fw = normalize(target - ro);
+  vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(rt, fw);
+  vec3 rd = normalize(uv.x * rt + uv.y * up + ${num(1 / Math.tan((camera.fov * Math.PI) / 360))} * fw);
+  vec3 col = render(ro, rd);
+  col = col / (1.0 + col * 0.15);
+  gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}
+`;
+  return { vertex: SCENE_VERTEX, fragment, problems, scene };
+}

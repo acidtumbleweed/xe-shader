@@ -9,6 +9,8 @@ import { Channels, CHANNEL_COUNT } from './channels.js';
 import { setupBank } from './bank.js';
 import { setupChat } from './chat.js';
 import { openTool } from './windows.js';
+import { compile } from './scene.js';
+import { SCENE_PRESETS } from './scene-presets.js';
 
 const LIVE_DELAY = 600;
 
@@ -104,6 +106,43 @@ const start = saved && typeof saved.vertex === 'string' ? saved : EXAMPLES[0];
 vertex.value = start.vertex;
 fragment.value = start.fragment;
 run();
+
+// Scene tab: JSON → shaders. The text is kept between runs.
+const sceneText = $('#scene-json');
+const sceneProblems = $('#scene-problems');
+const scenePresets = $('#scene-presets');
+scenePresets.append(el('option', { value: '' }, 'Scenes…'));
+SCENE_PRESETS.forEach((p, i) => scenePresets.append(el('option', { value: String(i) }, p.name)));
+sceneText.value = store.get('xe-shader.scene', '') || JSON.stringify(SCENE_PRESETS[0].scene, null, 2);
+
+function buildScene() {
+  let data;
+  try {
+    data = JSON.parse(sceneText.value);
+  } catch (err) {
+    sceneProblems.textContent = 'The scene is not valid JSON: ' + err.message;
+    return;
+  }
+  const result = compile(data);
+  const ok = editors.set({ vertex: result.vertex, fragment: result.fragment });
+  sceneProblems.textContent = [...result.problems, ok ? '' : 'The shader did not compile: see the Shaders tab.'].filter(Boolean).join('\n');
+}
+$('#scene-build').addEventListener('click', buildScene);
+scenePresets.addEventListener('change', () => {
+  const preset = SCENE_PRESETS[Number(scenePresets.value)];
+  scenePresets.value = '';
+  if (!preset) return;
+  sceneText.value = JSON.stringify(preset.scene, null, 2);
+  store.set('xe-shader.scene', sceneText.value);
+  buildScene();
+});
+sceneText.addEventListener('input', () => store.set('xe-shader.scene', sceneText.value));
+sceneText.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    buildScene();
+  }
+});
 
 // Panel: tabs, show/hide, width.
 tabs($('#editor-tabs'), $('#editor-panel'), 'xe-shader.tab');
