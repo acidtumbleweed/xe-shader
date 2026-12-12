@@ -16,12 +16,13 @@ final class AgentStatus
     private ?string $status = null;
     private bool $tried = false;
 
-    /** The tasks xe-shader announces to xe-agent. Nothing asks for them yet. */
+    /** The tasks xe-shader announces to xe-agent. */
     public static function Tasks(): array
     {
         return [
             ['name' => 'explain_error', 'label' => 'Explain why a shader does not work', 'effort' => 'medium'],
             ['name' => 'write_shader', 'label' => 'Write a shader from a description', 'effort' => 'high'],
+            ['name' => 'write_scene', 'label' => 'Write a scene from a description', 'effort' => 'medium'],
         ];
     }
 

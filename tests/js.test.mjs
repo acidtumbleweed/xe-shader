@@ -6,7 +6,7 @@ import { Resolution } from '../public/js/resolution.js';
 import { findShaders } from '../public/js/chat.js';
 import { EXAMPLES } from '../public/js/examples.js';
 import { PRESETS } from '../public/js/object-presets.js';
-import { compile, normalize } from '../public/js/scene.js';
+import { compile, normalize, sceneFormat, findScene } from '../public/js/scene.js';
 import { SCENE_PRESETS } from '../public/js/scene-presets.js';
 import { stringify, setPath, getPath, newObject } from '../public/js/scene-editor.js';
 import { cameraRay } from '../public/js/scene.js';
@@ -166,4 +166,13 @@ test('scene: terrain and meshes compile; a mesh needs WebGL 2 and a bank object'
   assert.deepEqual(ok.problems, []);
   assert.ok(ok.fragment.startsWith('#version 300 es') && ok.fragment.includes('sdMesh(iVolume0'));
   assert.ok(ok.fragment.includes('sdTerrain(') && !ok.fragment.includes('gl_FragColor'));
+});
+
+test('scene AI: the format names every shape and pattern; the scene is found in a reply', () => {
+  const f = sceneFormat();
+  for (const s of ['terrain', 'mesh', 'octahedron', 'altitude', 'marble']) assert.ok(f.includes(s), s);
+  assert.deepEqual(findScene('A lake.\n```json\n{"water": {"enabled": true}}\n```'), { water: { enabled: true } });
+  assert.deepEqual(findScene('Here: {"sun": {"elevation": 5}} enjoy'), { sun: { elevation: 5 } });
+  assert.equal(findScene('```json\n{oops\n```'), null);
+  assert.equal(findScene('no scene'), null);
 });

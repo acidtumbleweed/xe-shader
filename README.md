@@ -39,6 +39,9 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   object's name, baked into a 48³ distance volume; WebGL 2, at most 4 per scene, a box otherwise), with position, rotation (degrees), scale, spin (degrees a
   second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope)),
   scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
+  With xe-agent connected, describe a scene (or a change to the current one) and press **Write**, or **Surprise me**
+  for one it makes up; **Undo** goes back to the scene before the last AI change. The format it is given comes from
+  `sceneFormat()` in scene.js, so new shapes and patterns reach it by themselves.
 - **Render** (toolbar) draws the running shader as a still: pick a size (the stage, 720p up to 4K, a square) and a
   quality (1 to 256 samples a pixel). It builds up on the stage tile by tile, time and camera frozen, the samples
   averaged (shaders that use `iJitter`, like scenes, get smooth edges), then **Save PNG** asks where to save it (a
@@ -69,7 +72,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 | `public/js/api.js`, `dom.js`, `mat4.js`, `obj.js`, `examples.js` | Small shared pieces |
 | `src/App.php` | Every request: the pages and the JSON API (listed at its top) |
 | `src/Storage.php`, `Bank.php`, `Textures.php` | Where things are saved, and how |
-| `src/Chat.php`, `AgentStatus.php`, `XeAgent.php` | xe-agent: the AI tab's questions |
+| `src/Chat.php`, `SceneWriter.php`, `AgentStatus.php`, `XeAgent.php` | xe-agent: the AI tab's questions, the Scene tab's Write / Surprise me (task `write_scene`) |
 
 Tests: `php tests/run.php` (server side, after `composer build`) and `node tests/js.test.mjs` (browser code that needs
 no page).

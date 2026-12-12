@@ -299,3 +299,6 @@ summary { cursor: pointer; color: var(--muted); }
 .scene-vec input { width: 100%; min-width: 0; }
 .scene-field input[type="color"] { width: 44px; height: 22px; padding: 0; border: 1px solid var(--border); background: none; }
 .scene-json-fold summary { cursor: pointer; }
+.scene-ai { display: flex; flex-direction: column; gap: 6px; }
+.scene-ai textarea { resize: vertical; min-height: 2.6em; }
+.scene-ai .hint { margin: 0; flex: 1; min-width: 0; }

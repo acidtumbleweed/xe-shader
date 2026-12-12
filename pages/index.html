@@ -50,6 +50,15 @@
                     <span class="spacer"></span>
                     <button type="button" class="button primary" id="scene-build" title="Turn the scene into shaders and run them (Ctrl+Enter)">Build</button>
                 </div>
+                <form class="scene-ai" id="scene-ai">
+                    <textarea id="scene-ai-text" class="input" rows="2" placeholder="Describe a scene, or a change: “a red planet with two moons over a dark sea”" aria-label="Describe a scene"></textarea>
+                    <div class="row">
+                        <button type="submit" class="button primary" id="scene-ai-write" title="xe-agent writes the scene (Enter)">Write</button>
+                        <button type="button" class="button" id="scene-ai-surprise" title="xe-agent makes up a scene (around what you typed, if anything)">Surprise me</button>
+                        <button type="button" class="button" id="scene-ai-undo" disabled title="Back to the scene before the last AI change">Undo</button>
+                        <span class="hint" id="scene-ai-note" aria-live="polite"></span>
+                    </div>
+                </form>
                 <div id="scene-editor"></div>
                 <p class="hint">Click the picture to choose an object, Shift+drag to slide it over the ground, Shift+Alt+drag to lift it. A plain drag looks around, the wheel zooms, a double-click resets the view.</p>
                 <details class="scene-json-fold">

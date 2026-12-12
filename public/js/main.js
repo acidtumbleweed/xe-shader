@@ -9,10 +9,11 @@ import { Channels, CHANNEL_COUNT } from './channels.js';
 import { setupBank } from './bank.js';
 import { setupChat } from './chat.js';
 import { openTool } from './windows.js';
-import { compile } from './scene.js';
+import { compile, sceneFormat, findScene } from './scene.js';
 import { SCENE_PRESETS } from './scene-presets.js';
 import { setupRender } from './render-still.js';
-import { setupSceneEditor } from './scene-editor.js';
+import { setupSceneEditor, stringify } from './scene-editor.js';
+import { post } from './api.js';
 import { Meshes } from './meshes.js';
 
 const LIVE_DELAY = 600;
@@ -181,6 +182,66 @@ sceneText.addEventListener('keydown', (e) => {
     sceneEditor.load();
     buildScene();
   }
+});
+
+// Scene tab, AI: xe-agent writes the scene from a description (or makes one up); Undo goes back one AI change.
+const aiForm = $('#scene-ai');
+const aiText = $('#scene-ai-text');
+const aiNote = $('#scene-ai-note');
+const aiButtons = ['#scene-ai-write', '#scene-ai-surprise'].map((s) => $(s));
+const aiUndo = $('#scene-ai-undo');
+let beforeAi = null;
+
+function setScene(json) {
+  sceneText.value = json;
+  store.set('xe-shader.scene', json);
+  sceneEditor.load();
+  buildScene();
+}
+
+async function writeScene(surprise) {
+  const prompt = aiText.value.trim();
+  if (!surprise && prompt === '') {
+    aiNote.textContent = 'Describe the scene first, or choose Surprise me.';
+    return;
+  }
+  aiButtons.forEach((b) => { b.disabled = true; });
+  aiNote.textContent = surprise ? 'Making up a scene…' : 'Writing the scene…';
+  try {
+    const data = await post('/scene/write', { prompt, surprise, scene: sceneText.value, format: sceneFormat() }, 'The request failed.');
+    const reply = typeof data.text === 'string' ? data.text : '';
+    const scene = findScene(reply);
+    if (!scene) throw new Error(data.stop === 'max_tokens' ? 'The reply was cut off before the scene ended.' : 'The reply had no scene in it.');
+    beforeAi = sceneText.value;
+    aiUndo.disabled = false;
+    setScene(stringify(scene));
+    sceneEditor.select('world');
+    const said = reply.replace(/```[\s\S]*?(```|$)/g, '').trim().split('\n')[0] || 'Done.';
+    aiNote.textContent = said.slice(0, 300);
+  } catch (err) {
+    aiNote.textContent = err.message;
+  } finally {
+    aiButtons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+aiForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  writeScene(false);
+});
+aiText.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    aiForm.requestSubmit();
+  }
+});
+$('#scene-ai-surprise').addEventListener('click', () => writeScene(true));
+aiUndo.addEventListener('click', () => {
+  if (beforeAi === null) return;
+  setScene(beforeAi);
+  beforeAi = null;
+  aiUndo.disabled = true;
+  aiNote.textContent = 'Back to the scene before.';
 });
 
 // Panel: tabs, show/hide, width.

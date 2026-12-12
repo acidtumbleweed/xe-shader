@@ -606,3 +606,33 @@ MAIN_HERE`;
   return { ...out, problems, scene };
 
 }
+
+// The scene format in words, for the AI: built from DEFAULTS / SHAPES / PATTERNS so it never drifts from the code.
+export function sceneFormat() {
+  const shapes = Object.entries(SHAPES).map(([name, p]) => name + ' (' + Object.entries(p).map(([k, v]) => k + ' ' + JSON.stringify(v)).join(', ') + ')');
+  return [
+    'A scene is one JSON object. Y is up, units are metres, the ground is at y = 0. Every key is optional; these are the defaults:',
+    JSON.stringify({ ...DEFAULTS, objects: undefined }),
+    'Colours are "#rrggbb". sun.azimuth is degrees around (0 = in front of the default camera, 90 = to its right), sun.elevation degrees above the horizon (low = sunset light, long shadows). haze.density 0 to 1 (0.002 to 0.05 looks natural; haze.color "" = the horizon colour). sky.clouds.amount 0 to 1. water covers everything below water.height. quality.steps 16 to 400 (raise to 200+ for terrain or far objects), quality.distance = how far rays go.',
+    'objects is a list (at most 24) of {name, shape, position [x,y,z], rotation [x,y,z] degrees, scale, spin (degrees a second about y), material, and the shape\'s own keys}. Shapes with their keys and defaults: ' + shapes.join('; ') + '.',
+    'terrain is mountains: size = half its width, centred on position, height = the peaks; place it behind other things (e.g. position [0,0,-15], size 14) or around them. mesh draws a bank object by its name in "mesh" (only names from the bank list), size = its largest width.',
+    'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
+    'ground.material is a material too. The camera looks from camera.position at camera.target with camera.fov degrees.',
+  ].join('\n');
+}
+
+// The scene in a reply: the first ```json block (or the first {...} spanning the text) that parses.
+export function findScene(text) {
+  const blocks = [...text.matchAll(/```(?:json)?[^\n]*\n([\s\S]*?)(?:```|$)/gi)].map((m) => m[1]);
+  const start = text.indexOf('{');
+  if (start >= 0) blocks.push(text.slice(start, text.lastIndexOf('}') + 1));
+  for (const b of blocks) {
+    try {
+      const data = JSON.parse(b);
+      if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+    } catch {
+      // not this one
+    }
+  }
+  return null;
+}
