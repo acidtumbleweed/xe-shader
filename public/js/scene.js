@@ -26,6 +26,11 @@ export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clo
 // out of them: windows, doors, notches; draws nothing itself), intersect (keeps only where it overlaps them).
 export const OPS = ['add', 'smooth', 'cut', 'intersect'];
 
+// Flat (2D) fractals: a scene with flat.type set draws one of these across the whole picture instead of the 3D world.
+export const FLAT_TYPES = ['mandelbrot', 'julia', 'burning-ship', 'tricorn', 'newton'];
+const FLAT = { type: 'none', center: [-0.5, 0], zoom: 1, iterations: 200, julia: [-0.8, 0.156], power: 2,
+  inside: '#000000', color1: '#0a1a4a', color2: '#ffb040', color3: '#ffffff', bands: 1, speed: 0 };
+
 // Terrain styles: mountains (ridged peaks), plateau (flat top, steep sides), coast (cliffs along x, land behind −z, open
 // in front: put water in front), dunes (rolling ridges), hills (soft and low).
 export const TERRAIN_STYLES = ['mountains', 'plateau', 'coast', 'dunes', 'hills'];
@@ -135,6 +140,25 @@ export function normalize(input) {
       shadows: q.shadows === undefined ? true : !!q.shadows,
       distance: number(q.distance, d.quality.distance, 5, 1000),
     },
+  };
+
+  const f = s.flat && typeof s.flat === 'object' ? s.flat : null;
+  if (f && f.type !== undefined && f.type !== 'none' && !FLAT_TYPES.includes(f.type)) problems.push('flat: no fractal "' + f.type + '" (' + FLAT_TYPES.join(', ') + ').');
+  const vec2 = (v, d) => (Array.isArray(v) && v.length === 2 ? v.map((x, i) => number(x, d[i], -10, 10)) : d.slice());
+  const flatType = f && FLAT_TYPES.includes(f.type) ? f.type : 'none';
+  scene.flat = {
+    type: flatType,
+    center: vec2(f && f.center, flatType === 'julia' ? [0, 0] : FLAT.center),
+    zoom: number(f && f.zoom, FLAT.zoom, 0.1, 100000),
+    iterations: Math.round(number(f && f.iterations, FLAT.iterations, 8, 2000)),
+    julia: vec2(f && f.julia, FLAT.julia),
+    power: Math.round(number(f && f.power, FLAT.power, 2, 8)),
+    inside: hexColor(f && f.inside, FLAT.inside),
+    color1: hexColor(f && f.color1, FLAT.color1),
+    color2: hexColor(f && f.color2, FLAT.color2),
+    color3: hexColor(f && f.color3, FLAT.color3),
+    bands: number(f && f.bands, FLAT.bands, 0.1, 50),
+    speed: number(f && f.speed, FLAT.speed, -10, 10),
   };
 
   const objects = Array.isArray(s.objects) ? s.objects : [];
@@ -569,8 +593,83 @@ export function cameraRay(scene, orbit, uv) {
 
 // options.meshes: the mesh names the app has baked into volumes, in slot order (iVolume0, 1, …); options.gl2: false
 // when the device has no WebGL 2 (meshes are then drawn as boxes).
+// A flat fractal across the picture. Drag pans, the wheel zooms (iOrbit), colours run smoothly through color1 → color2
+// → color3 by escape time (bands = how many times round, speed = how fast they cycle).
+function compileFlat(f) {
+  const step = {
+    'mandelbrot': 'z = cpow(z) + c;',
+    'julia': 'z = cpow(z) + c;',
+    'burning-ship': 'z = cpow(abs(z)) + c;',
+    'tricorn': 'z = cpow(vec2(z.x, -z.y)) + c;',
+  }[f.type];
+  const head = `precision highp float;
+uniform vec3 iResolution;
+uniform float iTime;
+uniform vec3 iOrbit;
+uniform vec2 iJitter;
+`;
+  const fragment = `// Made from a scene (the Scene tab): a flat ${f.type} fractal. Building the scene again replaces this text.
+// Drag the picture to pan, scroll to zoom, double-click to go back.
+${head}
+const int ITER = ${f.iterations};
+
+vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec2 cdiv(vec2 a, vec2 b) { return vec2(a.x * b.x + a.y * b.y, a.y * b.x - a.x * b.y) / dot(b, b); }
+vec2 cpow(vec2 z) {
+  vec2 r = z;
+  for (int i = 1; i < ${f.power}; i++) r = cmul(r, z);
+  return r;
+}
+
+vec3 palette(float t) {
+  t = fract(t * ${num(f.bands)} * 0.05 + iTime * ${num(f.speed * 0.05)});
+  vec3 a = ${rgb(f.color1)};
+  vec3 b = ${rgb(f.color2)};
+  vec3 c = ${rgb(f.color3)};
+  return t < 0.5 ? mix(a, b, t * 2.0) : mix(b, c, t * 2.0 - 1.0);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy + iJitter - 0.5 * iResolution.xy) / iResolution.y;
+  float scale = 2.5 / ${num(f.zoom)} * iOrbit.z;
+  vec2 p = ${'vec2(' + f.center.map(num).join(', ') + ')'} + vec2(-iOrbit.x, iOrbit.y) * 0.4 * scale + uv * scale;
+  vec3 col = ${rgb(f.inside)};
+${f.type === 'newton' ? `  // Newton's method on z^3 - 1: the colour is the root reached, darker the longer it took.
+  vec2 z = p;
+  float n = 0.0;
+  for (int i = 0; i < ITER; i++) {
+    vec2 z2 = cmul(z, z);
+    vec2 dz = cdiv(cmul(z2, z) - vec2(1.0, 0.0), 3.0 * z2);
+    z -= dz;
+    n += 1.0;
+    if (dot(dz, dz) < 1e-8) break;
+  }
+  float root = z.x > 0.0 ? 0.0 : (z.y > 0.0 ? 1.0 : 2.0);
+  vec3 tint = root < 0.5 ? ${rgb(f.color1)} : (root < 1.5 ? ${rgb(f.color2)} : ${rgb(f.color3)});
+  col = tint * (1.0 - clamp(n / 40.0, 0.0, 0.85));` : `  vec2 z = ${f.type === 'julia' ? 'p' : 'vec2(0.0)'};
+  vec2 c = ${f.type === 'julia' ? 'vec2(' + f.julia.map(num).join(', ') + ')' : 'p'};
+  float n = -1.0;
+  for (int i = 0; i < ITER; i++) {
+    ${step}
+    if (dot(z, z) > 256.0) { n = float(i); break; }
+  }
+  if (n >= 0.0) {
+    float nu = n - log2(log2(dot(z, z)) * 0.5) + 4.0;
+    col = palette(nu);
+  }`}
+  gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+}
+`;
+  const pick = head + 'void main() {\n  gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n}\n';
+  return { vertex: SCENE_VERTEX, fragment, pick };
+}
+
 export function compile(input, options = {}) {
   const { scene, problems } = normalize(input);
+  if (scene.flat.type !== 'none') {
+    if (scene.objects.length) problems.push('A 2D fractal fills the picture: the objects, sky and ground are not drawn (set flat.type to none for 3D).');
+    return { ...compileFlat(scene.flat), problems, scene };
+  }
   const { camera, sky, sun, haze, ground, water, objects, quality } = scene;
   const meshes = options.gl2 === false ? [] : options.meshes || [];
   for (const o of objects) {
@@ -770,6 +869,7 @@ export function sceneFormat(example = null) {
     'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
     'ground.material is a material too. The camera looks from camera.position at camera.target with camera.fov degrees.',
     'Building things from parts: every object also takes op (' + OPS.join(', ') + '; default add). smooth melts the object into the objects before it in the list over blend metres (organic forms, snowdrifts, rocks). cut carves the object out of everything before it and draws nothing itself: windows, doors, arches, crenellation notches, hollows (put cuts right after what they cut, and keep them small so they do not cut the terrain). intersect keeps only the overlap with what came before. repeat {count [nx,ny,nz], spacing [sx,sy,sz]} draws a grid of copies centred on the object (fences, rows of windows, battlements, columns, stairs); ring {count, radius} draws count copies in a circle around the object\'s own Y axis (towers around a keep, standing stones, petals); rotation turns the whole ring. A copy costs nothing extra, so use them instead of many objects.',
+    '2D (flat) fractals: set flat {type, center [x,y], zoom, iterations, julia [x,y] (the constant, julia only), power (2 to 8: z^power), inside (colour of points that never escape), color1, color2, color3 (the escape-time gradient), bands (how many times the gradient repeats), speed (colour cycling, 0 = still)}; defaults ' + JSON.stringify(FLAT) + '. type is one of ' + FLAT_TYPES.join(', ') + ' (or none for a 3D scene). A flat fractal fills the whole picture and replaces the 3D world, so use it when someone asks for a 2D or flat fractal, the Mandelbrot set or a Julia set; good Julia constants: [-0.8, 0.156], [-0.4, 0.6], [0.285, 0.01], [-0.70176, -0.3842]. Interesting Mandelbrot places: the whole set center [-0.5, 0] zoom 1, seahorse valley center [-0.7436, 0.1318] zoom 120, center [-0.16, 1.04] zoom 30, center [-1.25, 0.02] zoom 20. Deep zooms beyond about 50000 get blocky (single precision). For a 3D scene leave flat out.',
     'Fractals are shapes too: mandelbulb (power 2 to 16: 8 is the classic; iterations up to 12), menger (a sponge of cubes; iterations 1 to 5) and sierpinski (a tetrahedron of tetrahedra). size = their width. For a fractal scene make the fractal the subject: large in frame, often floating (position y about size/2 + a little), slow spin, a dark or simple sky, a glossy or glowing material (marble, rings or noise patterns, reflect and shine), quality.steps 250+, and repeat/ring or cut for more structure. Never answer with an empty scene.',
     'terrain also takes style: ' + TERRAIN_STYLES.join(', ') + '. coast = cliffs running along x through the terrain\'s position, land on the −z side at the given height, open in front (+z) for water: put buildings on top at y ≈ height and z a few metres behind position. plateau = a flat-topped mesa, dunes = sand ridges, hills = soft and low.',
     'Patterns ice (color tint, color2 cracks; add reflect 0.3, shine 160, a little glow), snow (color = the surface underneath, color2 = snow; snow settles on surfaces facing up: rocks, roofs, ledges) and stone (color blocks, color2 mortar; walls, towers) are made for buildings and winter scenes.',

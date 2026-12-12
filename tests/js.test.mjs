@@ -199,4 +199,16 @@ test('scene parts: ops, copies, rings and terrain styles reach the GLSL; bad nam
   assert.ok(sceneFormat().includes('mandelbulb'));
 });
 
+test('2D fractals: flat.type swaps the 3D world for a full-picture fractal', () => {
+  for (const type of ['mandelbrot', 'julia', 'burning-ship', 'tricorn', 'newton']) {
+    const r = compile({ flat: { type, zoom: 3 } });
+    assert.deepEqual(r.problems, [], type);
+    assert.ok(r.fragment.includes('flat ' + type) && !r.fragment.includes('vec2 map(') && r.pick.includes('gl_FragColor'), type);
+  }
+  const mixed = compile({ flat: { type: 'julia' }, objects: [{ shape: 'sphere' }] });
+  assert.ok(mixed.problems[0].includes('2D fractal'));
+  assert.ok(compile({ flat: { type: 'none' } }).fragment.includes('vec2 map('));
+  assert.ok(compile({ flat: { type: 'spiral' } }).problems[0].includes('spiral'));
+});
+
 console.log('\n' + passed + ' passed');

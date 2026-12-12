@@ -4,7 +4,7 @@
 // slides the chosen object over the ground (Shift+Alt+drag lifts it), a plain drag still turns the camera.
 
 import { el } from './dom.js';
-import { SHAPES, PATTERNS, OPS, TERRAIN_STYLES, normalize, cameraRay } from './scene.js';
+import { SHAPES, PATTERNS, OPS, TERRAIN_STYLES, FLAT_TYPES, normalize, cameraRay } from './scene.js';
 
 // JSON with short arrays of numbers on one line, so positions read as [0, 1, 0].
 export function stringify(value, indent = '') {
@@ -39,6 +39,12 @@ export function setPath(obj, path, value) {
 
 // The fields of the World item: [label, path, kind, options]. kind: color, range [min, max, step], check, select.
 const WORLD = [
+  ['2D fractal', [
+    ['Fractal', 'flat.type', 'select', ['none', ...FLAT_TYPES]], ['Zoom', 'flat.zoom', 'range', [0.1, 1000, 0.1]],
+    ['Iterations', 'flat.iterations', 'range', [8, 2000, 1]], ['Power', 'flat.power', 'range', [2, 8, 1]],
+    ['Inside', 'flat.inside', 'color'], ['Colour 1', 'flat.color1', 'color'], ['Colour 2', 'flat.color2', 'color'], ['Colour 3', 'flat.color3', 'color'],
+    ['Bands', 'flat.bands', 'range', [0.1, 20, 0.1]], ['Colour speed', 'flat.speed', 'range', [-5, 5, 0.05]],
+  ]],
   ['Sky', [
     ['Top', 'sky.top', 'color'], ['Horizon', 'sky.horizon', 'color'], ['Glow', 'sky.glow', 'color'],
     ['Clouds', 'sky.clouds.amount', 'range', [0, 1, 0.01]], ['Cloud size', 'sky.clouds.scale', 'range', [0.1, 5, 0.05]],

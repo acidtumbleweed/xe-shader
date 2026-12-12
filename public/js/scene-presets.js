@@ -110,4 +110,12 @@ export const SCENE_PRESETS = [
       ],
     },
   },
+  {
+    name: 'Mandelbrot (2D)',
+    scene: { flat: { type: 'mandelbrot', center: [-0.65, 0], zoom: 1.1, iterations: 400, inside: '#05030a', color1: '#0b1d5a', color2: '#ffa630', color3: '#fff8e8', bands: 2, speed: 0.3 } },
+  },
+  {
+    name: 'Julia (2D)',
+    scene: { flat: { type: 'julia', center: [0, 0], zoom: 0.9, iterations: 300, julia: [-0.70176, -0.3842], inside: '#100018', color1: '#2a0a4a', color2: '#ff4a8a', color3: '#c0f0ff', bands: 1.5, speed: 0.5 } },
+  },
 ];

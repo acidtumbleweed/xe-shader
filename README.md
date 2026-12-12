@@ -40,6 +40,9 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope), ice, snow (settles on what faces up), stone (blocks
   and mortar)),
   scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
+  A scene with `flat` {type (mandelbrot, julia, burning-ship, tricorn, newton), center, zoom, iterations, julia,
+  power, inside, color1–3, bands, speed} draws a 2D fractal across the whole picture instead (drag pans, the wheel
+  zooms; the World item's **2D fractal** section, `none` = back to 3D).
   Objects are built from parts: `op` joins an object to those before it in the list (`add`, `smooth` with `blend`
   metres, `cut` to carve windows and notches, `intersect`), `repeat` {count, spacing} draws a grid of copies and `ring`
   {count, radius} copies around the object's Y axis (the Ice castle preset uses all of them).
