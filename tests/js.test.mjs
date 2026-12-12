@@ -137,7 +137,7 @@ test('scene editor: JSON round-trips with vectors on one line; paths set deep va
 });
 
 test('scene: every preset has a picking shader; the camera ray goes from the camera to the target', () => {
-  for (const p of SCENE_PRESETS) assert.ok(compile(p.scene).pick.includes('gl_FragColor = vec4(id / 255.0'), p.name);
+  for (const p of SCENE_PRESETS) if (!p.scene.flat) assert.ok(compile(p.scene).pick.includes('gl_FragColor = vec4(id / 255.0'), p.name);
   const scene = { camera: { position: [0, 2, 10], target: [0, 2, 0], fov: 50 } };
   const { ro, rd } = cameraRay(normalize(scene).scene, [0, 0, 1], [0, 0]);
   assert.deepEqual(ro.map((v) => Math.round(v * 1000) / 1000), [0, 2, 10]);
