@@ -273,3 +273,9 @@ summary { cursor: pointer; color: var(--muted); }
   .stat:first-of-type { display: none; }
   .agent-label { display: none; }
 }
+
+/* The still render's controls float over the top of the stage. */
+.render-box { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); z-index: 2; max-width: calc(100% - 16px);
+  padding: var(--s2) var(--s3); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
+.render-box .row { flex-wrap: wrap; gap: var(--s2); }
+.render-box progress { width: 160px; accent-color: var(--accent, #7aa2ff); }

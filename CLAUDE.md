@@ -12,6 +12,9 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
   `transform`); uniforms in README. A new uniform = `Renderer.use()` + `draw()` + README + `Chat::SYSTEM`.
 - Scenes (`scene.js`): JSON → `normalize()` (clamps, reports problems) → `compile()` GLSL. A new shape or pattern =
   its SDF/pattern GLSL + `SHAPES`/`PATTERNS` + README.
+- Stills (`still.js`): the live loop hands its frames to a `Still` (offscreen half-float target, tiles per frame by
+  frame time, running average by blend constant, `iJitter` per sample); `Renderer.drawProgram()` is the one draw both
+  use. PNGs reach disk via `phpxe.dialog.save` + POST /renders (`Renders::Save`).
 - Text from saved things or the AI goes in with textContent (`dom.js` `el()`); only the GLSL highlighter builds markup,
   from escaped text.
 - Server: every request in `XeShader\App` (the API list at its top). Saved lists go through `Storage::Update` (lock +

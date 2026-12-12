@@ -335,6 +335,7 @@ precision highp float;
 uniform vec3 iResolution;
 uniform float iTime;
 uniform vec3 iOrbit;
+uniform vec2 iJitter;   // a sub-pixel offset per sample when a still is rendered (0 while live)
 
 const int STEPS = ${quality.steps};
 const int BOUNCES = ${quality.bounces};
@@ -467,7 +468,7 @@ vec3 render(vec3 ro, vec3 rd) {
 }
 
 void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * iResolution.xy) / iResolution.y;
+  vec2 uv = (gl_FragCoord.xy + iJitter - 0.5 * iResolution.xy) / iResolution.y;
   vec3 target = ${v3(camera.target)};
   vec3 offset = ${v3(camera.position)} - target;
   float dist = length(offset) * iOrbit.z;

@@ -5,6 +5,7 @@
 require __DIR__ . '/../vendor/autoload.php';
 
 use XeShader\Bank;
+use XeShader\Renders;
 use XeShader\Storage;
 use XeShader\Textures;
 
@@ -67,6 +68,19 @@ test('textures: a PNG is saved with its size; other files are refused', function
     refused(fn() => Textures::Save('x.gif', 'data:image/gif;base64,R0lGOD'), 'PNG or JPEG');
     refused(fn() => Textures::Save('x.png', 'data:image/png;base64,' . base64_encode('not a picture')), 'could not be read');
     refused(fn() => Textures::Save('x.png', str_replace('image/png', 'image/jpeg', png(2, 2))), 'could not be read');
+});
+
+test('renders: a PNG is written where asked; anything else is refused', function () use ($data) {
+    @mkdir($data, 0777, true);
+    $bytes = base64_decode(explode(',', png(3, 2))[1]);
+    $r = Renders::Save($data . '/still.png', $bytes);
+    same(strlen($bytes), $r['size']);
+    same($bytes, file_get_contents($data . '/still.png'));
+    same([], glob($data . '/.still.png.*'));
+    refused(fn() => Renders::Save('still.png', $bytes), '.png');
+    refused(fn() => Renders::Save($data . '/still.txt', $bytes), '.png');
+    refused(fn() => Renders::Save($data . '/x.png', 'GIF89a'), 'not a PNG');
+    refused(fn() => Renders::Save($data . '/nowhere/x.png', $bytes), 'does not exist');
 });
 
 test('bank: shaders keep only textures that exist; delete by kind', function () {

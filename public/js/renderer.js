@@ -4,6 +4,7 @@
 import * as mat4 from './mat4.js';
 import { CUBE_OBJ, objTriangles } from './obj.js';
 import { Resolution } from './resolution.js';
+import { Still } from './still.js';
 
 const CHANNELS = 4;
 const TEXTURE_MAX_SIDE = 2048;
@@ -245,6 +246,7 @@ export class Renderer {
       frame: u('iFrame'),
       mouse: u('iMouse'),
       orbit: u('iOrbit'),
+      jitter: u('iJitter'),
       transform: u('transform'),
       channels: Array.from({ length: CHANNELS }, (_, i) => u('iChannel' + i)),
     };
@@ -289,6 +291,10 @@ export class Renderer {
     requestAnimationFrame(this.tick);
     const dt = now - this.last;
     this.last = now;
+    if (this.still) {
+      this.still.step(now, dt);
+      return;
+    }
     const dpr = window.devicePixelRatio || 1;
     if (this.resolution.frame(dt, now, this.cssSize[0], this.cssSize[1], dpr) || dpr !== this.lastDpr) {
       this.lastDpr = dpr;
@@ -304,18 +310,27 @@ export class Renderer {
     const gl = this.gl;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const seconds = (now - this.start) / 1000;
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.05, 0.1, 0.18, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    for (const t of a.time) if (t) gl.uniform1f(t, seconds);
-    if (a.resolution) gl.uniform2f(a.resolution, w, h);
-    if (a.iResolution) gl.uniform3f(a.iResolution, w, h, 1);
-    if (a.timeDelta) gl.uniform1f(a.timeDelta, dt / 1000);
-    if (a.frame) gl.uniform1i(a.frame, this.frameCount);
-    if (a.mouse) gl.uniform4fv(a.mouse, this.mouse);
-    if (a.orbit) gl.uniform3fv(a.orbit, this.orbit);
-    if (a.transform) gl.uniformMatrix4fv(a.transform, false, this.objectMatrix(seconds, w / Math.max(h, 1)));
+    this.drawProgram({ width: w, height: h, seconds: (now - this.start) / 1000, dt: dt / 1000, frame: this.frameCount, mouse: this.mouse, orbit: this.orbit, jitter: [0, 0] });
+    this.frameCount++;
+  }
+
+  // One draw of the running program into whatever is bound, with these uniforms (the still renderer passes its own:
+  // a bigger size, a frozen time, a sub-pixel jitter).
+  drawProgram(f) {
+    const a = this.active;
+    const gl = this.gl;
+    for (const t of a.time) if (t) gl.uniform1f(t, f.seconds);
+    if (a.resolution) gl.uniform2f(a.resolution, f.width, f.height);
+    if (a.iResolution) gl.uniform3f(a.iResolution, f.width, f.height, 1);
+    if (a.timeDelta) gl.uniform1f(a.timeDelta, f.dt);
+    if (a.frame) gl.uniform1i(a.frame, f.frame);
+    if (a.mouse) gl.uniform4fv(a.mouse, f.mouse);
+    if (a.orbit) gl.uniform3fv(a.orbit, f.orbit);
+    if (a.jitter) gl.uniform2f(a.jitter, f.jitter[0], f.jitter[1]);
+    if (a.transform) gl.uniformMatrix4fv(a.transform, false, this.objectMatrix(f.seconds, f.width / Math.max(f.height, 1)));
     for (let i = 0; i < CHANNELS; i++) {
       if (a.channels[i]) {
         gl.activeTexture(gl.TEXTURE0 + i);
@@ -323,7 +338,23 @@ export class Renderer {
       }
     }
     gl.drawArrays(gl.TRIANGLES, 0, a.count);
-    this.frameCount++;
+  }
+
+  // Renders the running program as a still picture: width × height, samples averaged per pixel, shown as it builds.
+  // Returns the Still (progress events, done promise, cancel()); the live loop stops until closeStill().
+  renderStill(options) {
+    if (this.still) this.still.dispose();
+    this.still = new Still(this, options);
+    return this.still;
+  }
+
+  closeStill() {
+    if (!this.still) return;
+    this.still.dispose();
+    this.still = null;
+    this.gl.useProgram(this.active ? this.active.program : null);
+    if (this.active) this.bindGeometry(this.active);
+    this.last = performance.now();
   }
 
   countFrame(now) {

@@ -7,6 +7,7 @@
         </label>
         <span class="stat mono" id="stats" title="Frames per second and the size the shader renders at">-- fps</span>
         <agent-status state="{agent[state]}" label="{agent[label]}" />
+        <button type="button" class="button" id="render-open" title="Render a still picture at any size, smoothed, and save it as a PNG">Render</button>
         <button type="button" class="button" id="bank-open">Bank</button>
         <button type="button" class="button" id="tools-open">Tools</button>
         <button type="button" class="button" id="editor-toggle" aria-expanded="true" aria-controls="editor-panel" title="Show or hide the editor (Ctrl+E)">Editor</button>
@@ -16,6 +17,22 @@
         <section class="stage" aria-label="Render surface">
             <canvas id="surface"></canvas>
             <p class="stage-note" id="device"></p>
+            <div class="render-box" id="render-box" hidden>
+                <div class="row" id="render-setup">
+                    <label class="stat">Size <select id="render-size" class="select small"></select></label>
+                    <label class="stat" title="Samples a pixel: more = smoother edges, longer to render">Quality <select id="render-samples" class="select small"></select></label>
+                    <button type="button" class="button primary" id="render-start">Start</button>
+                    <button type="button" class="button" id="render-close" aria-label="Close">×</button>
+                </div>
+                <div class="row" id="render-run" hidden>
+                    <progress id="render-progress" max="1" value="0"></progress>
+                    <span class="stat mono" id="render-label"></span>
+                    <span class="spacer"></span>
+                    <button type="button" class="button" id="render-cancel">Cancel</button>
+                    <button type="button" class="button primary" id="render-save" hidden>Save PNG</button>
+                    <button type="button" class="button" id="render-back" hidden>Back to live</button>
+                </div>
+            </div>
             <p class="stage-error" id="stage-error" hidden>The shader has errors: the last one that worked is still running.</p>
         </section>
         <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the editor" tabindex="0"></div>

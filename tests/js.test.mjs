@@ -8,6 +8,7 @@ import { EXAMPLES } from '../public/js/examples.js';
 import { PRESETS } from '../public/js/object-presets.js';
 import { compile, normalize } from '../public/js/scene.js';
 import { SCENE_PRESETS } from '../public/js/scene-presets.js';
+import { halton, jitter, tiles, contain } from '../public/js/still.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -107,6 +108,16 @@ test('scene: unknown shapes and patterns are reported, numbers clamped', () => {
   assert.ok(problems.some(t => t.includes('teapot')));
   assert.ok(problems.some(t => t.includes('zebra')));
   assert.ok(scene.quality.steps <= 400);
+});
+
+test('still: tiles cover the picture once; jitter stays inside the pixel; contain centres', () => {
+  const t = tiles(600, 300, 256);
+  assert.equal(t.length, 6);
+  assert.equal(t.reduce((n, [, , w, h]) => n + w * h, 0), 600 * 300);
+  assert.deepEqual(jitter(0), [0, 0]);
+  for (let i = 1; i < 256; i++) for (const v of jitter(i)) assert.ok(v >= -0.5 && v < 0.5);
+  assert.equal(halton(1, 2), 0.5);
+  assert.deepEqual(contain(1920, 1080, 1000, 1000), [0, 218, 1000, 563]);
 });
 
 console.log('\n' + passed + ' passed');

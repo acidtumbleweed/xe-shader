@@ -11,6 +11,7 @@ import { setupChat } from './chat.js';
 import { openTool } from './windows.js';
 import { compile } from './scene.js';
 import { SCENE_PRESETS } from './scene-presets.js';
+import { setupRender } from './render-still.js';
 
 const LIVE_DELAY = 600;
 
@@ -284,6 +285,7 @@ $$('[data-open-tool]').forEach((link) => link.addEventListener('click', (e) => {
 }));
 
 setupChat({ editors, channels });
+setupRender({ renderer, name: () => 'xe-shader render' });
 
 // Nothing to draw while the window is hidden; requestAnimationFrame already stops, this keeps the clock honest.
 document.addEventListener('visibilitychange', () => renderer.ok && renderer.setPaused(document.hidden || !$('#bank-screen').hidden || !$('#tools-screen').hidden));

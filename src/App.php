@@ -19,6 +19,7 @@ use Acidtumbleweed\Phpxe\Assembly\Pipeline\Import\PhpImporter;
  *   POST   /bank/objects             {name, script, obj}
  *   POST   /bank/materials           {name, color, shininess, glow, texture}
  *   DELETE /bank[/objects|/materials]/<id>
+ *   POST   /renders?to=<path>        a PNG body → {to, size}: a rendered still, where the save dialog said
  *
  * Errors are {error} with 400 (what was sent), 404 (no such thing) or 503 (xe-agent).
  */
@@ -46,6 +47,12 @@ final class App
         {
             $b = self::Body();
             self::Json(fn() => Chat::Reply($agent, (array)($b['messages'] ?? []), (string)($b['code'] ?? '')), 503);
+            return;
+        }
+
+        if ($path === '/renders' && $method === 'POST')
+        {
+            self::Json(fn() => Renders::Save((string)($_GET['to'] ?? ''), (string)file_get_contents('php://input', false, null, 0, Renders::MAX_BYTES + 1)));
             return;
         }
 

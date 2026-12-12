@@ -22,6 +22,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   `attribute vec2 blade` for the grass field); `attribute vec3 model` + `uniform mat4 transform` = the spinning object.
 - Uniforms: `time`, `resolution`, and the Shadertoy names `iTime`, `iTimeDelta`, `iFrame`, `iResolution`, `iMouse`
   (drag on the picture), `iOrbit` (vec3: yaw, pitch, zoom; drag turns it, the wheel zooms, double-click resets),
+  `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`),
   `iChannel0`–`iChannel3` (the Textures tab). A Shadertoy shader works when it declares those
   and ends with `void main() { mainImage(gl_FragColor, gl_FragCoord.xy); }`.
 - **Scene** (the first tab) describes a Bryce-style scene as JSON and builds a ray-marching shader from it into the
@@ -33,6 +34,10 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   height), `pyramid` (size, height), `octahedron` (radius), with position, rotation (degrees), scale, spin (degrees a
   second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings),
   scale, reflect, shine, glow, bump}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
+- **Render** (toolbar) draws the running shader as a still: pick a size (the stage, 720p up to 4K, a square) and a
+  quality (1 to 256 samples a pixel). It builds up on the stage tile by tile, time and camera frozen, the samples
+  averaged (shaders that use `iJitter`, like scenes, get smooth edges), then **Save PNG** asks where to save it (a
+  download in a browser). The live picture stops meanwhile; **Back to live** resumes it.
 - **Resolution** (toolbar): *Auto* renders as many pixels as keeps the frame rate smooth: it starts around two
   megapixels, renders fewer when frames come late and more when there's room. *Full*, *75%*, *50%* and *25%* fix
   the share of the screen's own pixels. The toolbar shows the frame rate and the size rendered.
@@ -48,6 +53,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
 | `public/js/main.js` | The main window: wires the renderer, editors, textures, bank, chat and sheets |
 | `public/js/renderer.js` | WebGL: the program, geometry (quad, grass, object), uniforms, channels, the frame loop |
 | `public/js/scene.js`, `scene-presets.js` | Scene JSON → checked scene → ray-marching GLSL; the preset scenes |
+| `public/js/still.js`, `render-still.js` | Still rendering (offscreen, tiled, averaged samples, PNG) and its controls |
 | `public/js/resolution.js` | How many pixels to render (Auto and the fixed shares) |
 | `public/js/editor.js`, `glsl.js` | The code editor and its highlighting |
 | `public/js/channels.js` | Saved textures and the four channels |
