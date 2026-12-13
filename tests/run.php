@@ -60,6 +60,13 @@ function png(int $w, int $h): string
     return 'data:image/png;base64,' . base64_encode((string)ob_get_clean());
 }
 
+test('every PHP file parses (a class loaded only by one request would otherwise fail unseen)', function () {
+    foreach (glob(__DIR__ . '/../src/*.php') as $file) {
+        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $out, $code);
+        same(0, $code, basename($file) . ': ' . implode(' ', $out));
+    }
+});
+
 test('textures: a PNG is saved with its size; other files are refused', function () {
     $t = Textures::Save('../../red.png', png(6, 4));
     same('red.png', $t['name']);
