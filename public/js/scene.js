@@ -691,16 +691,24 @@ vec2 sdFlower(vec3 p, float r, float n, float open) {
 vec3 flowerBed(vec3 q, float s, vec3 bloom, vec3 grass) {
   vec2 p = q.xz * s;
   float drift = smoothstep(0.38, 0.5, fbm(vec3(p * 0.12, 1.7)));
-  vec2 c = p * 3.0;
-  vec3 id = vec3(floor(c), 3.1);
-  vec2 f = fract(c) - 0.5;
-  float h = hash(id);
-  vec2 o = vec2(hash(id + 1.3), hash(id + 2.7)) - 0.5;
-  float blossom = smoothstep(0.5, 0.2, length(f - o * 0.3)) * step(0.05, h) * drift;
-  blossom = max(blossom, drift * smoothstep(0.55, 0.75, noise(q * s * 9.0)));
   vec3 g = grass * (0.75 + 0.5 * noise(q * s * 3.0));
-  vec3 tint = mix(bloom, vec3(1.0), smoothstep(0.85, 1.0, h) * 0.6) * (0.7 + 0.5 * h);
-  return mix(g * (1.0 - 0.25 * drift), tint, blossom);
+  vec3 col = g * (1.0 - 0.25 * drift);
+  // Two offset layers of cells, each holding one round five-petal blossom with a pale middle.
+  for (int k = 0; k < 2; k++) {
+    vec2 c = p * 3.0 + float(k) * vec2(0.5, 0.37);
+    vec3 id = vec3(floor(c), 3.1 + float(k));
+    float h = hash(id);
+    vec2 f = fract(c) - 0.5 - (vec2(hash(id + 1.3), hash(id + 2.7)) - 0.5) * 0.3;
+    float r = length(f);
+    float petals = 0.26 + 0.07 * cos(5.0 * atan(f.y, f.x) + h * 6.28);
+    float w = 0.035;
+    float bl = smoothstep(petals + w, petals - w, r) * step(0.1, h) * drift;
+    vec3 tint = mix(bloom, vec3(1.0), smoothstep(0.85, 1.0, h) * 0.6) * (0.7 + 0.5 * h);
+    tint *= 0.75 + 0.35 * smoothstep(petals, 0.0, r);
+    tint = mix(tint, vec3(1.0, 0.9, 0.6), smoothstep(0.07, 0.03, r));
+    col = mix(col, tint, bl);
+  }
+  return col;
 }
 
 // A swirling vortex across the local xz plane (a cylinder's flat face): arms of c1 winding into a dark c2 middle.
