@@ -50,7 +50,8 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   `flat`, with exposure, saturation, contrast, bloom (round the sun), vignette, grain, posterize and scanlines. In the
   editor, clouds, stars, rainbow, haze, ground, water and the 2D fractal show only while they're in the scene: add
   them from **Add to the world…**, take them out with their ×. Presets **Retro 3D (Bryce)** and **Modern studio** show
-  the two ends.
+  the two ends; **Skyrealm (high fantasy)** uses nearly everything at once (terrain, castle cuts and rings, glass,
+  iridescence, all three 3D fractals, stars, rainbow, bloom).
   A scene with `flat` {type (mandelbrot, julia, burning-ship, tricorn, newton), center, zoom, iterations, julia,
   power, inside, color1–3, bands, speed} draws a 2D fractal across the whole picture instead (drag pans, the wheel
   zooms; add **2D fractal** to the world, its × = back to 3D).
