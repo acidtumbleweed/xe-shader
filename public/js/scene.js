@@ -690,7 +690,7 @@ vec2 sdFlower(vec3 p, float r, float n, float open) {
 vec3 vortexColor(vec3 q, float s, vec3 c1, vec3 c2) {
   float r = length(q.xz);
   float a = atan(q.z, q.x);
-  float arms = sin(a * 3.0 + log(r + 0.05) * 5.0 - iTime * 1.5 + fbm(q * 0.6) * 2.5);
+  float arms = sin(a * 3.0 + log(r + 0.05) * 4.0 - iTime * 1.5 + fbm(q * 0.35) * 1.2);
   float glow = smoothstep(0.6 / s, 6.0 / s, r) * pow(0.5 + 0.5 * arms, 2.5);
   return mix(c2, c1, clamp(glow, 0.0, 1.0)) * (0.04 + 0.7 * glow);
 }

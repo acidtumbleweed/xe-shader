@@ -230,13 +230,13 @@ export const SCENE_PRESETS = [
     scene: {
       camera: { position: [0, 3.2, 16], target: [0, 3.4, -10], fov: 62 },
       sky: { top: '#050002', horizon: '#c02008', glow: '#ff7020', curve: 0.5, stars: { amount: 0 }, clouds: { amount: 0.5, scale: 1.4, color: '#ff5010', shade: '#400404' } },
-      sun: { azimuth: 185, elevation: 30, color: '#ffa060', size: 0, strength: 1.4 },
+      sun: { azimuth: 120, elevation: 35, color: '#ffa060', size: 0, strength: 1.4 },
       haze: { density: 0.004, color: '#3a0602' },
       ground: { enabled: true, height: 0, material: { pattern: 'stone', color: '#8a7060', color2: '#4a3830', scale: 0.7, bump: 0.3 } },
       water: { enabled: false },
       quality: { steps: 240, bounces: 2, shadows: true, distance: 120 },
       objects: [
-        { name: 'Vortex', shape: 'cylinder', radius: 13, height: 0.2, position: [0, 6, -30], rotation: [90, 0, 0], material: { pattern: 'vortex', scale: 0.9, color: '#ff6010', color2: '#050000', glow: 0.5 } },
+        { name: 'Vortex', shape: 'cylinder', radius: 13, height: 0.2, position: [0, 6, -30], rotation: [90, 0, 0], material: { pattern: 'vortex', scale: 0.9, color: '#ff6010', color2: '#050000', glow: 0.5, shine: 4 } },
         { name: 'Vortex rim', shape: 'torus', radius: 13.2, thickness: 0.6, position: [0, 6, -29.8], rotation: [90, 0, 0], material: { pattern: 'clouds', color: '#ff3a00', color2: '#400000', scale: 0.5, glow: 0.6 } },
         { name: 'Stepping slabs', shape: 'box', size: [3, 0.35, 1.6], round: 0.05, position: [0, 1.2, -11], repeat: { count: [1, 1, 6], spacing: [1, 1, 3.2] }, material: { pattern: 'stone', color: '#9a8070', color2: '#5a4438', scale: 1.2 } },
         { name: 'Bridge rise', shape: 'stairs', size: [3.4, 1.2, 3], count: 4, position: [0, 0, -1.5], rotation: [0, 180, 0], material: { pattern: 'stone', color: '#9a8070', color2: '#5a4438', scale: 1.2 } },
