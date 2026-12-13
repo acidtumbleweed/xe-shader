@@ -750,6 +750,11 @@ export function compile(input, options = {}) {
   const map = objects.length
     ? objects.map((o, i) => '  { vec3 q = ' + local(o, i) + ';\n    float d = ' + distance(o, i) + ';\n    ' + join(o, i) + ' }').join('\n')
     : '';
+  // Clear glass lets the sun through: the shadow pass leaves glass objects out (a dome doesn't darken what it covers).
+  const clear = (o) => o.op !== 'cut' && o.op !== 'intersect' && o.material.glass >= 0.5;
+  const shadowMap = objects.some(clear)
+    ? objects.map((o, i) => clear(o) ? '' : '  { vec3 q = ' + local(o, i) + ';\n    float d = ' + distance(o, i) + ';\n    ' + join(o, i) + ' }').filter(Boolean).join('\n')
+    : null;
   const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o, i), o.shape === 'terrain' ? o.params.height : 2) + '\n  }').join('\n');
 
   const fragment = `// Made from a scene (the Scene tab). Building the scene again replaces this text.
@@ -825,7 +830,14 @@ ${map}
   return best;
 }
 
-vec3 normalAt(vec3 p) {
+${shadowMap !== null ? `// map() without clear glass, for shadows.
+vec2 mapShadow(vec3 p) {
+  vec2 best = vec2(FAR, -1.0);
+${shadowMap}
+  return best;
+}
+
+` : ''}vec3 normalAt(vec3 p) {
   // Wide enough for baked meshes: GPUs blend 3D texture texels in coarse steps, so a tiny step reads noise.
   vec2 e = vec2(${objects.some((o) => o.shape === 'mesh') ? '0.03, -0.03' : '0.0005, -0.0005'});
   return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
@@ -850,7 +862,7 @@ float shadow(vec3 ro, vec3 rd) {
   ${objects.length && quality.shadows ? `float res = 1.0;
   float t = 0.02;
   for (int i = 0; i < 48; i++) {
-    float h = map(ro + rd * t).x;
+    float h = ${shadowMap !== null ? 'mapShadow' : 'map'}(ro + rd * t).x;
     res = min(res, 10.0 * h / t);
     t += clamp(h, 0.02, 0.5);
     if (res < 0.01 || t > 30.0) break;
@@ -890,10 +902,10 @@ vec3 waterNormal(vec3 p) {
 // From inside a glass shape at p going along rd: where the ray leaves it (marching the distance inside).
 vec3 exitGlass(vec3 p, vec3 rd) {
   float t = 0.01;
-  for (int i = 0; i < 64; i++) {
+  for (int i = 0; i < 96; i++) {
     float d = map(p + rd * t).x;
     if (d > 0.0) break;
-    t += max(-d, 0.01);
+    t += max(-d, 0.02 + t * 0.002);
   }
   return p + rd * t;
 }
@@ -950,7 +962,8 @@ vec3 render(vec3 ro, vec3 rd) {
       col += through * (1.0 - fog) * SUN_COLOR * spec * lit * mGlass;
       through *= (1.0 - fog) * mGlass * (1.0 - F) * mix(vec3(1.0), base, 0.6);
       vec3 inside = refract(rd, n, 1.0 / mIor);
-      vec3 exitP = exitGlass(p - n * 0.003, inside);
+      // trace() stops up to 0.0005 * t short of a surface: step in past that, or far glass is "entered" from outside.
+      vec3 exitP = exitGlass(p - n * (0.003 + 0.0012 * hit.x), inside);
       vec3 n2 = normalAt(exitP);
       vec3 leave = refract(inside, -n2, mIor);
       rd = dot(leave, leave) < 0.01 ? reflect(inside, -n2) : leave;
