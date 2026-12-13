@@ -690,21 +690,21 @@ vec2 sdFlower(vec3 p, float r, float n, float open) {
 vec3 vortexColor(vec3 q, float s, vec3 c1, vec3 c2) {
   float r = length(q.xz);
   float a = atan(q.z, q.x);
-  float arms = sin(a * 3.0 + log(r + 0.05) * s * 4.0 - iTime * 2.0 + fbm(q * 2.0) * 3.0);
-  float glow = smoothstep(0.0, 1.0, r * 0.6) * (0.55 + 0.45 * arms);
-  return mix(c2, c1, clamp(glow, 0.0, 1.0)) * (0.4 + 0.9 * glow);
+  float arms = sin(a * 3.0 + log(r + 0.05) * 5.0 - iTime * 1.5 + fbm(q * 0.6) * 2.5);
+  float glow = smoothstep(0.6 / s, 6.0 / s, r) * pow(0.5 + 0.5 * arms, 1.6);
+  return mix(c2, c1, clamp(glow, 0.0, 1.0)) * (0.15 + glow);
 }
 
 vec2 sdHooded(vec3 p, float h, float r) {
   float bound = sdBox(p - vec3(0.0, h * 0.5, 0.0), vec3(r * 1.3, h * 0.55, r * 1.3), 0.0);
   if (bound > 0.3) return vec2(bound, 0.0);
   float wob = sin(atan(p.z, p.x) * 9.0) * r * 0.03 * (1.0 - p.y / h);
-  float robe = sdCone(p - vec3(0.0, h * 0.4, 0.0), h * 0.4, r) + wob;
-  float shoulders = sdEllipsoid(p - vec3(0.0, h * 0.74, -r * 0.05), vec3(r * 0.75, r * 0.4, r * 0.5));
+  float robe = sdCone(p - vec3(0.0, h * 0.38, 0.0), h * 0.38, r * 0.8) + wob;
+  float shoulders = sdEllipsoid(p - vec3(0.0, h * 0.72, -r * 0.05), vec3(r * 0.55, r * 0.28, r * 0.42));
   float body = smin(robe, shoulders, r * 0.25);
   vec3 c = p - vec3(0.0, h * 0.86, 0.0);
-  float hood = sdEllipsoid(c - vec3(0.0, 0.0, -r * 0.05), vec3(r * 0.42, r * 0.55, r * 0.5));
-  hood = smin(hood, length(c - vec3(0.0, r * 0.25, -r * 0.25)) - r * 0.25, r * 0.2);
+  float hood = sdEllipsoid(c - vec3(0.0, 0.0, -r * 0.05), vec3(r * 0.34, r * 0.5, r * 0.4));
+  hood = smin(hood, sdCone(c - vec3(0.0, r * 0.35, -r * 0.2), r * 0.25, r * 0.2), r * 0.12);
   body = smin(body, hood, r * 0.15);
   float face = sdEllipsoid(c - vec3(0.0, -r * 0.05, r * 0.38), vec3(r * 0.26, r * 0.34, r * 0.3));
   body = max(body, -face) * 0.8;
