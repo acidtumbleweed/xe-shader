@@ -15,6 +15,10 @@ A phpxe-desktop GLSL playground (README.md has the map). PHP 8.2+, phpxe templat
   Glass/iridescent set the `mGlass`/`mIor`/`mIri` globals in `material()`; glass refracts through `exitGlass` in
   `render()`. The final picture = `lookCode(scene.look)`. A new world feature: normalize + GLSL only when switched on +
   a `WORLD` section in scene-editor.js (optional ones carry on/add/remove) + `sceneFormat()`.
+  Camera and object places are **live values** (`liveValues()`: iLive/iCam/iFocal/iObjPos/iObjRot, read in
+  `placeObjects()`): a change to them alone takes the fast path (`move` → main.js `moveScene`: `renderer.live`, no
+  build, the text swapped in 300 ms later), so keep them out of anything structural. Stage camera + gizmo =
+  `scene-view.js` (`project()`, `cameraBasis()`). `Renderer.lowRes()` draws at LOW_RES while things move.
   The editor (`scene-editor.js`) edits the parsed JSON in place and writes it back (`stringify`); picking = the
   scene's `pick` shader drawn into 1×1 (`Renderer.pick`, `iJitter` moves the pixel), set only while the editors hold
   the scene's own shader. `Renderer.grab`/`onClick` hand stage drags/clicks to the editor.

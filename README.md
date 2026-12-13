@@ -22,14 +22,18 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   `attribute vec2 blade` for the grass field); `attribute vec3 model` + `uniform mat4 transform` = the spinning object.
 - Uniforms: `time`, `resolution`, and the Shadertoy names `iTime`, `iTimeDelta`, `iFrame`, `iResolution`, `iMouse`
   (drag on the picture), `iOrbit` (vec3: yaw, pitch, zoom; drag turns it, the wheel zooms, double-click resets),
-  `iSelected` (float: the scene editor's chosen object + 1, 0 = none), `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`), `iVolume0`–`iVolume3`
+  `iSelected` (float: the scene editor's chosen object + 1, 0 = none), scene shaders' live values (`iLive` = 1 while the editor moves things: `iCam[2]` position and target, `iFocal`, `iObjPos[]` xyz + scale, `iObjRot[]` inverse rotations; 0 = the shader's own numbers), `iJitter` (vec2: a sub-pixel offset while a still renders, 0 otherwise; add it to `gl_FragCoord.xy`), `iVolume0`–`iVolume3`
   (sampler3D, WebGL 2 only: a scene's meshes as signed distances over [-1, 1]³; shaders using them are GLSL ES 3.00),
   `iChannel0`–`iChannel3` (the Textures tab). A Shadertoy shader works when it declares those
   and ends with `void main() { mainImage(gl_FragColor, gl_FragCoord.xy); }`.
 - **Scene** (the first tab) is a scene editor: an outline (World + the objects; Add, Duplicate, Remove) and the
   fields of the chosen item (sliders, colours, patterns, position/rotation). Click the picture to choose an object
-  (it gets a warm rim), Shift+drag to slide it over the ground, Shift+Alt+drag to lift it. Each change rebuilds the
-  shader. Underneath it's JSON (the **JSON** fold), which builds a ray-marching shader into the editors (**Build** or
+  (it gets a warm rim), Shift+drag to slide it over the ground, Shift+Alt+drag to lift it. **Camera** on the stage:
+  drag = orbit, right-drag = look around (hold it and W A S D, Q E to fly, Shift faster), middle-drag or Ctrl+drag =
+  pan, wheel = closer, double-click an object or F = look at it; the camera is written into the scene as you go. The
+  chosen object gets a **gizmo** (G move, R rotate, S scale, or the buttons top left; its centre slides it over the
+  ground, Alt+drag lifts it; Esc lets go). Moving the camera or objects needs no new shader (they're live values) and
+  draws at low resolution until it stops; other changes rebuild the shader, also drawn low-res for a moment. Underneath it's JSON (the **JSON** fold), which builds a ray-marching shader into the editors (**Build** or
   Ctrl+Enter; the presets are a sunset sea, a vaporwave chessboard and a desert). Fields:
   `camera` {position, target, fov}, `sky` {top, horizon, glow, clouds {amount, scale, color, shade}}, `sun`
   {azimuth, elevation, color, size, strength}, `haze` {density, color}, `ground` {enabled, height, material},

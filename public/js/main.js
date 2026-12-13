@@ -71,6 +71,11 @@ export const editors = {
     onChange();
     return run();
   },
+  // Replaces the fragment text without building it: the scene's fast path, when only live values changed.
+  swap(f) {
+    fragment.value = f;
+    store.set('xe-shader.source', JSON.stringify({ vertex: vertex.value, fragment: fragment.value }));
+  },
 };
 
 let scenePick = null;   // { fragment, pick } of the last scene built
@@ -125,6 +130,28 @@ sceneText.value = store.get('xe-shader.scene', '') || JSON.stringify(SCENE_PRESE
 
 const meshes = new Meshes(renderer);
 let building = 0;
+let sceneMeshes = [];
+
+// Only the camera or objects' places changed: the running shader takes them as live values (no new build), and the
+// shader text follows a moment later. Anything else, or a shader that isn't the scene's own, builds as usual.
+let swapTimer = 0;
+function moveScene() {
+  let data;
+  try {
+    data = JSON.parse(sceneText.value);
+  } catch {
+    return;
+  }
+  if (!scenePick || scenePick.fragment !== editors.get().fragment || !renderer.ok) return rebuildSoon();
+  const result = compile(data, { meshes: sceneMeshes, gl2: renderer.gl2 });
+  renderer.live = result.live;
+  renderer.lowRes();
+  clearTimeout(swapTimer);
+  swapTimer = setTimeout(() => {
+    editors.swap(result.fragment);
+    scenePick = { fragment: result.fragment, pick: result.pick };
+  }, 300);
+}
 
 async function buildScene() {
   let data;
@@ -142,9 +169,11 @@ async function buildScene() {
     sceneProblems.textContent = 'A mesh could not be prepared: ' + err.message;
   }
   if (mine !== building) return;   // a newer build started meanwhile
+  sceneMeshes = names;
   const result = compile(data, { meshes: names, gl2: renderer.ok && renderer.gl2 });
   scenePick = { fragment: result.fragment, pick: result.pick };
   const ok = editors.set({ vertex: result.vertex, fragment: result.fragment });
+  if (ok) renderer.live = result.live;
   sceneProblems.textContent = [...result.problems, ok ? '' : 'The shader did not compile: see the Shaders tab.'].filter(Boolean).join('\n');
 }
 
@@ -154,13 +183,15 @@ let buildTimer = null;
 let lastBuild = 0;
 function rebuildSoon() {
   clearTimeout(buildTimer);
+  clearTimeout(swapTimer);
+  if (renderer.ok) renderer.lowRes(400);
   const wait = Math.max(0, lastBuild + BUILD_GAP - performance.now());
   buildTimer = setTimeout(() => {
     lastBuild = performance.now();
     buildScene();
   }, wait);
 }
-const sceneEditor = setupSceneEditor({ root: $('#scene-editor'), text: sceneText, renderer, rebuild: rebuildSoon, meshNames: () => meshes.names() });
+const sceneEditor = setupSceneEditor({ root: $('#scene-editor'), text: sceneText, renderer, rebuild: rebuildSoon, move: moveScene, meshNames: () => meshes.names() });
 sceneEditor.load();
 meshes.refresh().then(() => sceneEditor.load());
 sceneText.addEventListener('change', () => sceneEditor.load());

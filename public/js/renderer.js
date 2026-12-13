@@ -9,6 +9,7 @@ import { Still } from './still.js';
 const CHANNELS = 4;
 const VOLUMES = 4;   // 3D textures after the channels: texture units CHANNELS..CHANNELS+3
 const TEXTURE_MAX_SIDE = 2048;
+const LOW_RES = 0.4;   // share of the usual drawing size while things move (lowRes)
 
 // The grass field: one blade per cell, CELLS_X × CELLS_Y. Each blade is a triangle (two base corners, one tip);
 // each vertex is position.xy + blade.xy (blade.x: 0 at the base, 1 at the tip; blade.y: the blade's own 0..1).
@@ -71,6 +72,10 @@ export class Renderer {
     this.mouse = new Float32Array(4);
     this.orbit = new Float32Array([0, 0, 1]);
     this.selected = 0;     // iSelected: the scene editor's chosen object + 1
+    this.live = null;      // a scene's live values (scene.js liveValues): iLive and the rest, set with the scene's program
+    this.low = false;      // drawing at LOW_RES of the usual size while things move (lowRes())
+    this.lowUntil = 0;
+    this.onWheel = null;   // (event) → true when someone else used the wheel
     this.grab = null;      // { down(info), move(info), up(info) }: a drag someone else handles (down returns true to take it)
     this.onClick = null;   // (info) after a press and release without moving   // iOrbit: yaw and pitch in radians from dragging, zoom from the wheel
     this.channels = new Array(CHANNELS).fill(null);   // { texture, image, width, height }
@@ -121,6 +126,16 @@ export class Renderer {
     if (this.active) this.bindGeometry(this.active);
   }
 
+  // Draws at LOW_RES of the size for a moment (ms) after each call: while the camera or an object moves, the picture
+  // keeps up at a lower resolution and sharpens once things stop.
+  lowRes(ms = 250) {
+    this.lowUntil = performance.now() + ms;
+    if (!this.low) {
+      this.low = true;
+      this.measure();
+    }
+  }
+
   setQuality(mode) {
     this.resolution.setMode(mode);
     this.measure();
@@ -143,7 +158,7 @@ export class Renderer {
     const h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
     this.cssSize = [w, h];
-    const ratio = this.resolution.ratio(w, h, window.devicePixelRatio || 1);
+    const ratio = this.resolution.ratio(w, h, window.devicePixelRatio || 1) * (this.low ? LOW_RES : 1);
     const bw = Math.max(1, Math.round(w * ratio));
     const bh = Math.max(1, Math.round(h * ratio));
     if (canvas.width !== bw || canvas.height !== bh) {
@@ -171,7 +186,8 @@ export class Renderer {
       const [bx, by] = toBuffer(e);
       const w = this.canvas.width;
       const h = this.canvas.height;
-      return { bx, by, uv: [(bx - w / 2) / h, (by - h / 2) / h], event: e };
+      const r = this.canvas.getBoundingClientRect();
+      return { bx, by, uv: [(bx - w / 2) / h, (by - h / 2) / h], px: [e.clientX - r.left, e.clientY - r.top], size: [r.width, r.height], event: e };
     };
     let down = null;
     let grabbed = false;
@@ -192,6 +208,7 @@ export class Renderer {
         const r = this.canvas.getBoundingClientRect();
         this.orbit[0] += (e.movementX / r.width) * Math.PI * 1.5;
         this.orbit[1] = Math.max(-1.4, Math.min(1.4, this.orbit[1] + (e.movementY / r.height) * Math.PI));
+        this.lowRes();
         const [x, y] = toBuffer(e);
         this.mouse[0] = x;
         this.mouse[1] = y;
@@ -201,15 +218,18 @@ export class Renderer {
       this.mouse[2] = -Math.abs(this.mouse[2]);
       this.mouse[3] = -Math.abs(this.mouse[3]);
       if (grabbed) this.grab.up(info(e));
-      else if (down && e.type === 'pointerup' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && this.onClick) this.onClick(info(e));
+      if (down && e.type === 'pointerup' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && this.onClick) this.onClick(info(e));
       grabbed = false;
       down = null;
     };
     this.canvas.addEventListener('pointerup', release);
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (this.onWheel && this.onWheel(e)) return;
       this.orbit[2] = Math.max(0.1, Math.min(10, this.orbit[2] * Math.exp(e.deltaY * 0.001)));
+      this.lowRes();
     }, { passive: false });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('dblclick', () => this.orbit.set([0, 0, 1]));
     this.canvas.addEventListener('pointercancel', release);
   }
@@ -231,6 +251,7 @@ export class Renderer {
   // Returns { ok, vertexError, fragmentError }.
   build(vertexSource, fragmentSource) {
     const gl = this.gl;
+    this.live = null;
     const vertex = this.compile(gl.VERTEX_SHADER, vertexSource);
     const fragment = this.compile(gl.FRAGMENT_SHADER, fragmentSource);
     if (vertex.error || fragment.error) {
@@ -278,6 +299,11 @@ export class Renderer {
       orbit: u('iOrbit'),
       jitter: u('iJitter'),
       selected: u('iSelected'),
+      live: u('iLive'),
+      cam: u('iCam'),
+      focal: u('iFocal'),
+      objPos: u('iObjPos'),
+      objRot: u('iObjRot'),
       transform: u('transform'),
       channels: Array.from({ length: CHANNELS }, (_, i) => u('iChannel' + i)),
       volumes: Array.from({ length: VOLUMES }, (_, i) => u('iVolume' + i)),
@@ -391,6 +417,10 @@ export class Renderer {
       return;
     }
     const dpr = window.devicePixelRatio || 1;
+    if (this.low && now > this.lowUntil) {
+      this.low = false;
+      this.measure();
+    }
     if (this.resolution.frame(dt, now, this.cssSize[0], this.cssSize[1], dpr) || dpr !== this.lastDpr) {
       this.lastDpr = dpr;
       this.measure();
@@ -444,6 +474,16 @@ export class Renderer {
     if (a.orbit) gl.uniform3fv(a.orbit, f.orbit);
     if (a.jitter) gl.uniform2f(a.jitter, f.jitter[0], f.jitter[1]);
     if (a.selected) gl.uniform1f(a.selected, f.selected || 0);
+    if (a.live) {
+      const l = this.live;
+      gl.uniform1f(a.live, l ? 1 : 0);
+      if (l) {
+        if (a.cam) gl.uniform3fv(a.cam, l.cam);
+        if (a.focal) gl.uniform1f(a.focal, l.focal);
+        if (a.objPos) gl.uniform4fv(a.objPos, l.pos);
+        if (a.objRot) gl.uniformMatrix3fv(a.objRot, false, l.rot);
+      }
+    }
     if (a.transform) gl.uniformMatrix4fv(a.transform, false, this.objectMatrix(f.seconds, f.width / Math.max(f.height, 1)));
     for (let i = 0; i < CHANNELS; i++) {
       if (a.channels[i]) {

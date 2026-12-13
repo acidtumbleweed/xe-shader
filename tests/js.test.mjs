@@ -12,6 +12,7 @@ import { stringify, setPath, getPath, newObject, WORLD } from '../public/js/scen
 import { cameraRay } from '../public/js/scene.js';
 import { halton, jitter, tiles, contain } from '../public/js/still.js';
 import { bake } from '../public/js/mesh-sdf.js';
+import { project } from '../public/js/scene-view.js';
 import { mp4 } from '../public/js/mp4.js';
 import { even, bitrate } from '../public/js/video.js';
 
@@ -261,6 +262,29 @@ test('editor: optional world sections show only while they are in the scene', ()
   assert.equal(normalize(raw).scene.flat.type, 'none');
   WORLD.find(([t]) => t === 'Stars')[2].add(raw);
   assert.ok(normalize(raw).scene.sky.stars.amount > 0);
+});
+
+test('live values: the camera and objects move without a new shader', () => {
+  const a = compile({ objects: [{ shape: 'sphere', position: [0, 1, 0] }] });
+  const b = compile({ camera: { position: [3, 2, 9] }, objects: [{ shape: 'sphere', position: [2, 1, 0], rotation: [0, 90, 0], scale: 2 }] });
+  assert.ok(b.fragment.includes('uniform float iLive;') && b.fragment.includes('placeObjects();'));
+  const strip = (f) => f.replace(/[-\d.]+/g, '#');
+  assert.equal(strip(a.fragment), strip(b.fragment), 'only numbers differ, so live values can stand in');
+  assert.deepEqual([...b.live.pos], [2, 1, 0, 2]);
+  assert.deepEqual([...b.live.cam.slice(0, 3)], [3, 2, 9]);
+  assert.equal(b.live.rot.length, 9);
+});
+
+test('scene view: a point projects where the camera ray through it points', () => {
+  const camera = { position: [1, 2, 8], target: [0, 1, 0], fov: 50 };
+  const scene = normalize({ camera }).scene;
+  const [x, y] = project(camera, [0.5, 1.5, -2], 800, 600);
+  const uv = [(x - 400) / 600, (300 - y) / 600];
+  const { ro, rd } = cameraRay(scene, [0, 0, 1], uv);
+  const to = [0.5 - ro[0], 1.5 - ro[1], -2 - ro[2]];
+  const l = Math.hypot(...to);
+  assert.ok(Math.abs(to[0] / l - rd[0]) + Math.abs(to[1] / l - rd[1]) + Math.abs(to[2] / l - rd[2]) < 1e-6);
+  assert.equal(project(camera, [1, 2, 20], 800, 600), null);
 });
 
 console.log('\n' + passed + ' passed');

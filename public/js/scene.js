@@ -251,29 +251,45 @@ function rgb(hex) {
 const v3 = (a) => 'vec3(' + a.map(num).join(', ') + ')';
 
 // The inverse of the object's rotation (X, then Y, then Z, in degrees) as a GLSL mat3: world → object space.
-function inverseRotation([ax, ay, az]) {
+function rotationRows([ax, ay, az]) {
   const [x, y, z] = [ax, ay, az].map((deg) => (deg * Math.PI) / 180);
   const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
   const rx = [[1, 0, 0], [0, cx, -sx], [0, sx, cx]];
   const ry = [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]];
   const rz = [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]];
   const mul = (a, b) => a.map((row) => [0, 1, 2].map((c) => row[0] * b[0][c] + row[1] * b[1][c] + row[2] * b[2][c]));
-  const r = mul(rz, mul(ry, rx));
-  // The inverse of a rotation is its transpose; GLSL's mat3() takes columns, so the columns of rᵀ are r's rows.
-  return 'mat3(' + r.flat().map(num).join(', ') + ')';
+  return mul(rz, mul(ry, rx));
 }
 
-function local(o) {
-  const move = '(p - ' + v3(o.position) + ')';
+// The inverse of a rotation is its transpose; GLSL's mat3() takes columns, so the columns of rᵀ are r's rows.
+function inverseRotation(rotation) {
+  return 'mat3(' + rotationRows(rotation).flat().map(num).join(', ') + ')';
+}
+
+// The uniforms that move things without building the shader again (the editor's drags, the camera, the gizmo):
+// iLive = 1 switches the shader from its own numbers to these. Matrices in the order WebGL takes them.
+export function liveValues(scene) {
+  const { camera, objects } = scene;
+  const pos = new Float32Array(Math.max(1, objects.length) * 4);
+  const rot = new Float32Array(Math.max(1, objects.length) * 9);
+  objects.forEach((o, i) => {
+    pos.set([...o.position, o.scale], i * 4);
+    rot.set(rotationRows(o.rotation).flat(), i * 9);
+  });
+  return { cam: new Float32Array([...camera.position, ...camera.target]), focal: 1 / Math.tan((camera.fov * Math.PI) / 360), pos, rot };
+}
+
+function local(o, i) {
+  const move = '(p - oPos[' + i + '])';
   const spun = o.spin ? 'rotY(' + num((-o.spin * Math.PI) / 180) + ' * iTime) * ' + move : move;
-  const turned = o.rotation.every((a) => a === 0) ? spun : inverseRotation(o.rotation) + ' * (' + spun + ')';
-  let q = o.scale === 1 ? turned : '(' + turned + ') / ' + num(o.scale);
+  const turned = 'oRot[' + i + '] * (' + spun + ')';
+  let q = '(' + turned + ') / oScale[' + i + ']';
   if (o.ring.count > 1) q = 'repeatRing(' + q + ', ' + num(o.ring.count) + ', ' + num(o.ring.radius) + ')';
   if (o.repeat.count.some((n) => n > 1)) q = 'repeatGrid(' + q + ', ' + v3(o.repeat.spacing) + ', ' + v3(o.repeat.count) + ')';
   return q;
 }
 
-function distance(o) {
+function distance(o, i) {
   const p = o.params;
   const call = {
     sphere: () => 'length(q) - ' + num(p.radius),
@@ -289,7 +305,7 @@ function distance(o) {
     sierpinski: () => 'sdSierpinski(q / ' + num(p.size / 2) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2),
     mesh: () => (o.volume >= 0 ? 'sdMesh(iVolume' + o.volume + ', q / ' + num(p.size / 2) + ') * ' + num(p.size / 2) : 'sdBox(q, ' + v3([p.size / 2, p.size / 2, p.size / 2]) + ', 0.0)'),
   }[o.shape]();
-  return o.scale === 1 ? call : '(' + call + ') * ' + num(o.scale);
+  return '(' + call + ') * oScale[' + i + ']';
 }
 
 // How an object's distance d joins best (the objects before it): see OPS.
@@ -732,9 +748,9 @@ export function compile(input, options = {}) {
   const hazeColor = haze.color ? rgb(haze.color) : 'mix(' + rgb(sky.horizon) + ', ' + rgb(sky.glow) + ', 0.5)';
 
   const map = objects.length
-    ? objects.map((o, i) => '  { vec3 q = ' + local(o) + ';\n    float d = ' + distance(o) + ';\n    ' + join(o, i) + ' }').join('\n')
+    ? objects.map((o, i) => '  { vec3 q = ' + local(o, i) + ';\n    float d = ' + distance(o, i) + ';\n    ' + join(o, i) + ' }').join('\n')
     : '';
-  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o), o.shape === 'terrain' ? o.params.height : 2) + '\n  }').join('\n');
+  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o, i), o.shape === 'terrain' ? o.params.height : 2) + '\n  }').join('\n');
 
   const fragment = `// Made from a scene (the Scene tab). Building the scene again replaces this text.
 // Drag the picture to look around, scroll to move closer, double-click to put the camera back.
@@ -744,6 +760,24 @@ uniform float iTime;
 uniform vec3 iOrbit;
 uniform vec2 iJitter;   // a sub-pixel offset per sample when a still is rendered (0 while live)
 uniform float iSelected; // the scene editor's chosen object + 1 (0 = none): drawn with a warm rim
+// While the editor moves things: iLive = 1 and the camera (position, target), its focal length and each object's
+// position + scale and rotation come from these instead of the numbers below (so a drag needs no new shader).
+uniform float iLive;
+uniform vec3 iCam[2];
+uniform float iFocal;
+uniform vec4 iObjPos[${Math.max(1, objects.length)}];
+uniform mat3 iObjRot[${Math.max(1, objects.length)}];
+vec3 oPos[${Math.max(1, objects.length)}];
+mat3 oRot[${Math.max(1, objects.length)}];
+float oScale[${Math.max(1, objects.length)}];
+
+void placeObjects() {
+  if (iLive > 0.5) {
+${objects.map((o, i) => `    oPos[${i}] = iObjPos[${i}].xyz; oScale[${i}] = iObjPos[${i}].w; oRot[${i}] = iObjRot[${i}];`).join('\n')}
+  } else {
+${objects.map((o, i) => `    oPos[${i}] = ${v3(o.position)}; oScale[${i}] = ${num(o.scale)}; oRot[${i}] = ${inverseRotation(o.rotation)};`).join('\n')}
+  }
+}
 
 const int STEPS = ${quality.steps};
 const int BOUNCES = ${objects.some((o) => o.material.glass > 0) ? Math.max(quality.bounces + 2, 4) : quality.bounces};
@@ -935,8 +969,9 @@ MAIN_HERE`;
   // The picking shader: the same scene, but each pixel says which object it shows (id + 1 in red, 0 = none).
   const head = `void main() {
   vec2 uv = (gl_FragCoord.xy + iJitter - 0.5 * iResolution.xy) / iResolution.y;
-  vec3 target = ${v3(camera.target)};
-  vec3 offset = ${v3(camera.position)} - target;
+  placeObjects();
+  vec3 target = iLive > 0.5 ? iCam[1] : ${v3(camera.target)};
+  vec3 offset = (iLive > 0.5 ? iCam[0] : ${v3(camera.position)}) - target;
   float dist = length(offset) * iOrbit.z;
   float yaw = atan(offset.x, offset.z) - iOrbit.x;
   float pitch = clamp(asin(offset.y / length(offset)) + iOrbit.y, -1.45, 1.45);
@@ -944,7 +979,7 @@ MAIN_HERE`;
   vec3 fw = normalize(target - ro);
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(rt, fw);
-  vec3 rd = normalize(uv.x * rt + uv.y * up + ${num(1 / Math.tan((camera.fov * Math.PI) / 360))} * fw);
+  vec3 rd = normalize(uv.x * rt + uv.y * up + (iLive > 0.5 ? iFocal : ${num(1 / Math.tan((camera.fov * Math.PI) / 360))}) * fw);
 `;
   let out = {
     vertex: SCENE_VERTEX,
@@ -952,7 +987,7 @@ MAIN_HERE`;
     pick: fragment.replace('MAIN_HERE', head + PICK),
   };
   if (volumes.length) out = toGLSL3(out, volumes);
-  return { ...out, problems, scene };
+  return { ...out, problems, scene, live: liveValues(scene) };
 
 }
 

@@ -4,6 +4,7 @@
 // slides the chosen object over the ground (Shift+Alt+drag lifts it), a plain drag still turns the camera.
 
 import { el } from './dom.js';
+import { setupSceneView } from './scene-view.js';
 import { SHAPES, PATTERNS, OPS, TERRAIN_STYLES, FLAT_TYPES, LOOK_STYLES, normalize, cameraRay } from './scene.js';
 
 // JSON with short arrays of numbers on one line, so positions read as [0, 1, 0].
@@ -139,7 +140,7 @@ export function newObject(shape, existing, meshName = '') {
   return o;
 }
 
-export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = () => [] }) {
+export function setupSceneEditor({ root, text, renderer, rebuild, move = rebuild, meshNames = () => [] }) {
   let raw = null;     // the parsed JSON, edited in place
   let chosen = 'world';   // 'world' or an object index
   const outline = el('div', { class: 'scene-outline', role: 'listbox', 'aria-label': 'Scene items' });
@@ -171,6 +172,26 @@ export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = ()
     return true;
   }
 
+  // The stage's camera and gizmo (scene-view.js): their changes take the fast path, and the fields follow when they stop.
+  const view = setupSceneView({
+    renderer,
+    scene: () => normalize(raw).scene,
+    raw: () => raw,
+    chosen: () => chosen,
+    select: (i) => select(i),
+    active: () => !!raw && !root.closest('[hidden]'),
+    change: (end) => (end === false ? draw() : commitFast()),
+  });
+  let fieldsTimer = 0;
+  function commitFast() {
+    text.value = stringify(raw) + '\n';
+    text.dispatchEvent(new Event('input'));
+    move();
+    view.update();
+    clearTimeout(fieldsTimer);
+    fieldsTimer = setTimeout(() => { if (!view.holding) drawInspector(); }, 250);
+  }
+
   // After every change: the text box, the highlight, a rebuild.
   function commit(redraw = false) {
     text.value = stringify(raw) + '\n';
@@ -190,6 +211,7 @@ export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = ()
       item('world', 'World', 'sky, sun, ground, water, camera'),
       ...objects().map((o, i) => item(i, (o && o.name) || 'Object ' + (i + 1), o && o.shape)));
     renderer.selected = chosen === 'world' ? 0 : chosen + 1;
+    view.update();
     const on = outline.querySelector('[aria-selected="true"]');
     if (on) on.scrollIntoView({ block: 'nearest' });
     drawInspector();
@@ -230,12 +252,21 @@ export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = ()
         ...fields.map((f) => field(target, value, f)))));
   }
 
+  // Fields that only move things: the fast path (live values, no new shader).
+  const MOVES = ['position', 'rotation', 'scale', 'camera.position', 'camera.target', 'camera.fov'];
   function field(target, value, [label, path, kind, opts]) {
     const set = (v, redraw) => {
       if (path === 'shape') {
         for (const k of Object.keys(SHAPES[target.shape] || {})) delete target[k];
       }
       setPath(target, path, v);
+      if (MOVES.includes(path) && !redraw) {
+        text.value = stringify(raw) + '\n';
+        text.dispatchEvent(new Event('input'));
+        move();
+        view.update();
+        return;
+      }
       commit(redraw);
     };
     const current = value(path);
@@ -315,7 +346,29 @@ export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = ()
     select(id === 0 ? 'world' : id - 1);
   };
   let drag = null;
+  let camera = false;   // the press went to the camera (scene-view.js)
   renderer.grab = {
+    down(info) {
+      camera = false;
+      if (!info.event.shiftKey || info.event.button !== 0) {
+        camera = view.camGrab.down(info);
+        return camera;
+      }
+      return shiftDown(info);
+    },
+    move(info) {
+      if (camera) view.camGrab.move(info);
+      else shiftMove(info);
+    },
+    up(info) {
+      if (camera) {
+        view.camGrab.up(info);
+        draw();
+      } else shiftUp();
+      camera = false;
+    },
+  };
+  const shiftGrab = {
     down({ bx, by, uv, event }) {
       if (!event.shiftKey || !raw || root.closest('[hidden]')) return false;
       const id = renderer.pick(bx, by);
@@ -340,13 +393,16 @@ export function setupSceneEditor({ root, text, renderer, rebuild, meshNames = ()
         if (!now || !drag.start) return;
         o.position = [round(drag.pos[0] + now[0] - drag.start[0]), drag.pos[1], round(drag.pos[2] + now[2] - drag.start[2])];
       }
-      commit();
+      commitFast();
     },
     up() {
       if (drag) draw();
       drag = null;
     },
   };
+  const shiftDown = (i) => shiftGrab.down(i);
+  const shiftMove = (i) => shiftGrab.move(i);
+  const shiftUp = () => shiftGrab.up();
 
   // Where the pointer's ray meets the level plane through pos (null when it looks away from it).
   function hitPlane(uv, pos) {
