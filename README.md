@@ -37,12 +37,12 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   Ctrl+Enter; the presets are a sunset sea, a vaporwave chessboard and a desert). Fields:
   `camera` {position, target, fov}, `sky` {top, horizon, glow, clouds {amount, scale, color, shade}}, `sun`
   {azimuth, elevation, color, size, strength}, `haze` {density, color}, `ground` {enabled, height, material},
-  `water` {enabled, height, color, reflect, waves, speed}, `quality` {steps, bounces, shadows, distance} and up to 24
+  `water` {enabled, height, color, reflect, waves, speed}, `quality` {steps, bounces, shadows, distance} and up to 40
   `objects`: shape `sphere` (radius), `box` (size, round), `torus` (radius, thickness), `cylinder`/`cone` (radius,
   height), `pyramid` (size, height), `octahedron` (radius), `terrain` (size, height, roughness, seed, style: mountains, plateau, coast, dunes, hills), fractals `mandelbulb` (size, power, iterations), `menger` and `sierpinski` (size, iterations), `mesh` (size, `mesh` = a bank
   object's name, baked into a 48³ distance volume; WebGL 2, at most 4 per scene, a box otherwise), with position, rotation (degrees), scale, spin (degrees a
   second) and a `material` {color, color2, pattern (solid, stripes, spiral, checker, marble, clouds, noise, rings, altitude (grass to rock to snow by height and slope), ice, snow (settles on what faces up), stone (blocks
-  and mortar)),
+  and mortar), vortex (an animated swirl for portals), flowers (a flower bed: drifts of color blossoms over color2 grass)),
   scale, reflect, shine, glow, bump, glass (0–1 see-through, bent by `ior` 1–2.5), iridescent (a rainbow sheen that
   turns with the angle: CDs, bubbles)}. Colours are `#rrggbb`. Drag the picture to orbit the camera.
   The sky has `curve` (how the gradient falls), `stars` {amount, color} and `rainbow` {strength, size} (opposite the

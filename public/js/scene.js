@@ -40,7 +40,7 @@ export const SHAPES = {
 // Shapes whose GLSL returns vec2(distance, part): part 1 takes color2 (see SHAPES).
 const PARTED = ['hooded', 'tree', 'pine', 'crystals', 'flower', 'mushroom', 'column'];
 
-export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude', 'ice', 'snow', 'stone', 'vortex'];
+export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude', 'ice', 'snow', 'stone', 'vortex', 'flowers'];
 
 // How an object joins those before it in the list: add (the usual), smooth (melts into them by blend), cut (carves itself
 // out of them: windows, doors, notches; draws nothing itself), intersect (keeps only where it overlaps them).
@@ -82,7 +82,7 @@ export const DEFAULTS = {
   look: { style: 'soft', exposure: 1, saturation: 1, contrast: 1, bloom: 0, vignette: 0, grain: 0, posterize: 0, scanlines: 0 },
 };
 
-const MAX_OBJECTS = 24;
+const MAX_OBJECTS = 40;
 
 function hexColor(value, fallback) {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
@@ -374,6 +374,7 @@ function pattern(m, height) {
     case 'snow': return 'snowColor(q * ' + s + ', n, ' + c1 + ', ' + c2 + ')';
     case 'stone': return 'stoneColor(q * ' + s + ', ' + c1 + ', ' + c2 + ')';
     case 'vortex': return 'vortexColor(q, ' + s + ', ' + c1 + ', ' + c2 + ')';
+    case 'flowers': return 'flowerBed(q, ' + s + ', ' + c1 + ', ' + c2 + ')';
     case 'rings': return mix('step(0.5, fract(length(q.xz) * ' + s + ' * 4.0 + fbm(q * ' + s + ') * 0.6))');
     default: return c1;
   }
@@ -686,6 +687,22 @@ vec2 sdFlower(vec3 p, float r, float n, float open) {
 }
 
 // A hooded, robed figure (a monk, a statue, a ghost) facing +z, standing on its base; part 1 = the shadow in the hood.
+// A flower bed across the local x/z plane: loose drifts of c1 blossoms (varied tints) over c2 grass.
+vec3 flowerBed(vec3 q, float s, vec3 bloom, vec3 grass) {
+  vec2 p = q.xz * s;
+  float drift = smoothstep(0.38, 0.5, fbm(vec3(p * 0.12, 1.7)));
+  vec2 c = p * 3.0;
+  vec3 id = vec3(floor(c), 3.1);
+  vec2 f = fract(c) - 0.5;
+  float h = hash(id);
+  vec2 o = vec2(hash(id + 1.3), hash(id + 2.7)) - 0.5;
+  float blossom = smoothstep(0.5, 0.2, length(f - o * 0.3)) * step(0.05, h) * drift;
+  blossom = max(blossom, drift * smoothstep(0.55, 0.75, noise(q * s * 9.0)));
+  vec3 g = grass * (0.75 + 0.5 * noise(q * s * 3.0));
+  vec3 tint = mix(bloom, vec3(1.0), smoothstep(0.85, 1.0, h) * 0.6) * (0.7 + 0.5 * h);
+  return mix(g * (1.0 - 0.25 * drift), tint, blossom);
+}
+
 // A swirling vortex across the local xz plane (a cylinder's flat face): arms of c1 winding into a dark c2 middle.
 vec3 vortexColor(vec3 q, float s, vec3 c1, vec3 c2) {
   float r = length(q.xz);
@@ -1237,7 +1254,7 @@ export function sceneFormat(example = null) {
     'objects is a list (at most 24) of {name, shape, position [x,y,z], rotation [x,y,z] degrees, scale, spin (degrees a second about y), material, and the shape\'s own keys}. Shapes with their keys and defaults: ' + shapes.join('; ') + '.',
     'Building blocks: capsule, ellipsoid (size = full widths), tube (a hollow pipe), and, standing on their base (position y = the ground): arch (a doorway or bridge: size [width, height, depth], thickness = its sides), stairs (size [width, height, depth], count steps, climbing towards -z), dome (a hemisphere shell, open below: glass domes, observatories, igloos), column (fluted, count flutes, with base and capital), spire (a tapering twisted tower, twist degrees). Scenery, also standing on their base: tree (leafy, radius = crown), pine, rock (lumpy boulder, centred; sink it a little), crystals (a cluster, count shards), hooded (a robed figure with a hood facing +z: monks, statues, ghosts; color2 = the shadow in the hood), flower (a lotus or water lily: count petals, open 0 bud to 1 flat), mushroom. tree, pine, crystals, flower, mushroom and column have two parts: color is the main part (leaves, petals, cap, shaft, shards), color2 the other (trunk, heart, stem, base and capital, tips), with any pattern. Use repeat/ring to make forests, gardens, colonnades and rock fields from one object.',
     'terrain is mountains: size = half its width, centred on position, height = the peaks; place it behind other things (e.g. position [0,0,-15], size 14) or around them. mesh draws a bank object by its name in "mesh" (only names from the bank list), size = its largest width.',
-    'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (vortex = an animated swirl across the object\'s local x/z (a cylinder\'s flat face), for portals: put it on a thin cylinder rotated [90,0,0], color = the arms, color2 = the dark middle, glow 0.5+; color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
+    'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (flowers = a flower bed on flat ground or the ground material: loose drifts of color blossoms over color2 grass, scale ≈ 0.3 to 1; vortex = an animated swirl across the object\'s local x/z (a cylinder\'s flat face), for portals: put it on a thin cylinder rotated [90,0,0], color = the arms, color2 = the dark middle, glow 0.5+; color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
     'material.glass 0 to 1 makes it see-through (glass, crystal balls, bubbles; ior 1 to 2.5 bends the view: 1.05 bubble, 1.5 glass, 2.4 diamond); material.iridescent 0 to 1 = a rainbow sheen that turns with the angle (CDs, soap bubbles, oil, beetles).',
     'sky.curve shapes the gradient (low = the top colour comes down near the horizon: deep saturated skies; high = a wide pale band). sky.stars.amount 0 to 1 (night, space). sky.rainbow.strength 0 to 1 draws a bow opposite the sun (put the sun behind the camera, elevation under 40, to see it), size = its radius in degrees (42 is real).',
     'look develops the picture: style ' + LOOK_STYLES.join(' | ') + ' (vivid = punchy clipped 90s 3D like Bryce or Poser: pair it with deep blue skies, checker floors, chrome, glass and pure red/yellow/blue; filmic = modern photographic: pair with soft studio skies, restrained colours, vignette, bloom, a little grain), exposure, saturation 0 to 3, contrast, bloom 0 to 2 (glow round the sun), vignette 0 to 1, grain 0 to 1, posterize (0 = off, else colour levels: 4 to 16 for an 8-bit or demo-scene look), scanlines 0 to 1 (CRT). Choose a look on purpose: retro or modern, never in between.',
