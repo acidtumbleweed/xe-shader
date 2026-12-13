@@ -6,7 +6,7 @@ import { Resolution } from '../public/js/resolution.js';
 import { findShaders } from '../public/js/chat.js';
 import { EXAMPLES } from '../public/js/examples.js';
 import { PRESETS } from '../public/js/object-presets.js';
-import { compile, normalize, sceneFormat, findScene } from '../public/js/scene.js';
+import { SHAPES, compile, normalize, sceneFormat, findScene } from '../public/js/scene.js';
 import { SCENE_PRESETS } from '../public/js/scene-presets.js';
 import { stringify, setPath, getPath, newObject, WORLD } from '../public/js/scene-editor.js';
 import { cameraRay } from '../public/js/scene.js';
@@ -285,6 +285,16 @@ test('scene view: a point projects where the camera ray through it points', () =
   const l = Math.hypot(...to);
   assert.ok(Math.abs(to[0] / l - rd[0]) + Math.abs(to[1] / l - rd[1]) + Math.abs(to[2] / l - rd[2]) < 1e-6);
   assert.equal(project(camera, [1, 2, 20], 800, 600), null);
+});
+
+test('every shape normalizes cleanly and parted shapes colour their second part', () => {
+  for (const shape of Object.keys(SHAPES)) {
+    const { problems } = normalize({ objects: [{ shape }] });
+    assert.deepEqual(problems, [], shape);
+    assert.ok(compile({ objects: [{ shape }] }).fragment.includes('vec2 map('), shape);
+  }
+  const f = compile({ objects: [{ shape: 'tree', material: { color: '#00ff00', color2: '#804020' } }] }).fragment;
+  assert.ok(f.includes('sdTree(') && /col = mix\(col, vec3\([^)]*\), sdTree\([^;]*\)\.y\);/.test(f));
 });
 
 console.log('\n' + passed + ' passed');

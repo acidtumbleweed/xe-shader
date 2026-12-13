@@ -52,7 +52,9 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   them from **Add to the world…**, take them out with their ×. Presets **Retro 3D (Bryce)** and **Modern studio** show
   the two ends; **Skyrealm (high fantasy)** uses nearly everything at once (terrain, castle cuts and rings, glass,
   iridescence, all three 3D fractals, stars, rainbow, bloom); **Dome city (70s sci-fi)** is a paperback-cover garden
-  city under a glass dome on an orange desert. Clear glass (glass ≥ 0.5) casts no shadow.
+  city under a glass dome on an orange desert.
+  Procedural shapes (no assets): capsule, ellipsoid, tube, arch, stairs, dome, column, spire, tree, pine, rock,
+  crystals, flower, mushroom; the scenery ones colour a second part (trunk, stem, heart) with color2. Clear glass (glass ≥ 0.5) casts no shadow.
   A scene with `flat` {type (mandelbrot, julia, burning-ship, tricorn, newton), center, zoom, iterations, julia,
   power, inside, color1–3, bands, speed} draws a 2D fractal across the whole picture instead (drag pans, the wheel
   zooms; add **2D fractal** to the world, its × = back to 3D).

@@ -18,7 +18,26 @@ export const SHAPES = {
   mandelbulb: { size: 2.4, power: 8, iterations: 8 },
   menger: { size: 2, iterations: 4 },
   sierpinski: { size: 2, iterations: 8 },
+  // Building blocks. Shapes from arch on stand on their base (y = 0 is the ground under them).
+  capsule: { radius: 0.5, height: 2 },
+  ellipsoid: { size: [2, 1, 1.4] },
+  tube: { radius: 1, thickness: 0.15, height: 2 },
+  arch: { size: [4, 4, 1], thickness: 0.6 },
+  stairs: { size: [3, 2, 4], count: 8 },
+  dome: { radius: 4, thickness: 0.2 },
+  column: { radius: 0.4, height: 4, count: 12 },
+  spire: { radius: 1, height: 8, twist: 90 },
+  // Scenery, with two parts: color for the main part, color2 for the other (trunk, stem, heart, tips).
+  tree: { height: 4, radius: 1.4, seed: 1 },
+  pine: { height: 5, radius: 1.2 },
+  rock: { size: 1.5, seed: 1 },
+  crystals: { size: 1.5, count: 7, seed: 1 },
+  flower: { radius: 1, count: 10, open: 0.5 },
+  mushroom: { height: 1.5, radius: 0.9 },
 };
+
+// Shapes whose GLSL returns vec2(distance, part): part 1 takes color2 (see SHAPES).
+const PARTED = ['tree', 'pine', 'crystals', 'flower', 'mushroom', 'column'];
 
 export const PATTERNS = ['solid', 'stripes', 'spiral', 'checker', 'marble', 'clouds', 'noise', 'rings', 'altitude', 'ice', 'snow', 'stone'];
 
@@ -201,8 +220,8 @@ export function normalize(input) {
     const shape = SHAPES[o.shape];
     const params = {};
     for (const [key, def] of Object.entries(shape)) {
-      const low = key === 'round' || key === 'seed' ? 0 : key === 'power' ? 2 : key === 'iterations' ? 1 : 0.001;
-      const high = key === 'roughness' ? 0.9 : key === 'seed' ? 1000 : key === 'iterations' ? 12 : key === 'power' ? 16 : 100;
+      const low = key === 'round' || key === 'seed' || key === 'open' ? 0 : key === 'power' ? 2 : key === 'iterations' || key === 'count' ? 1 : key === 'twist' ? -1080 : 0.001;
+      const high = key === 'roughness' ? 0.9 : key === 'seed' ? 1000 : key === 'iterations' ? 12 : key === 'power' ? 16 : key === 'count' ? 32 : key === 'open' ? 1 : key === 'twist' ? 1080 : 100;
       params[key] = Array.isArray(def) ? vec3(o[key], def, 100).map((v) => Math.max(0.001, v)) : number(o[key], def, low, high);
     }
     if (o.op !== undefined && !OPS.includes(o.op)) problems.push(where + ': no op "' + o.op + '" (' + OPS.join(', ') + ').');
@@ -290,8 +309,13 @@ function local(o, i) {
 }
 
 function distance(o, i) {
+  return '(' + shapeCall(o) + ') * oScale[' + i + ']';
+}
+
+// The GLSL distance call for an object's shape (q = its local point).
+function shapeCall(o) {
   const p = o.params;
-  const call = {
+  return {
     sphere: () => 'length(q) - ' + num(p.radius),
     box: () => 'sdBox(q, ' + v3(p.size.map((v) => v / 2)) + ', ' + num(p.round) + ')',
     torus: () => 'sdTorus(q, ' + num(p.radius) + ', ' + num(p.thickness) + ')',
@@ -303,9 +327,22 @@ function distance(o, i) {
     mandelbulb: () => 'sdMandelbulb(q / ' + num(p.size / 2.3) + ', ' + num(p.power) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2.3),
     menger: () => 'sdMenger(q / ' + num(p.size / 2) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2),
     sierpinski: () => 'sdSierpinski(q / ' + num(p.size / 2) + ', ' + num(Math.round(p.iterations)) + ') * ' + num(p.size / 2),
+    capsule: () => 'sdCapsule(q, ' + num(p.radius) + ', ' + num(Math.max(0, p.height / 2 - p.radius)) + ')',
+    ellipsoid: () => 'sdEllipsoid(q, ' + v3(p.size.map((v) => v / 2)) + ')',
+    tube: () => 'sdTube(q, ' + [p.radius, p.thickness, p.height / 2].map(num).join(', ') + ')',
+    arch: () => 'sdArch(q, ' + v3(p.size) + ', ' + num(p.thickness) + ')',
+    stairs: () => 'sdStairs(q, ' + v3(p.size) + ', ' + num(Math.round(p.count)) + ')',
+    dome: () => 'sdDome(q, ' + num(p.radius) + ', ' + num(p.thickness) + ')',
+    column: () => 'sdColumn(q, ' + [p.radius, p.height, Math.round(p.count)].map(num).join(', ') + ').x',
+    spire: () => 'sdSpire(q, ' + [p.radius, p.height, (p.twist * Math.PI) / 180].map(num).join(', ') + ')',
+    tree: () => 'sdTree(q, ' + [p.height, p.radius, p.seed].map(num).join(', ') + ').x',
+    pine: () => 'sdPine(q, ' + [p.height, p.radius].map(num).join(', ') + ').x',
+    rock: () => 'sdRock(q, ' + [p.size, p.seed].map(num).join(', ') + ')',
+    crystals: () => 'sdCrystals(q, ' + [p.size, Math.round(p.count), p.seed].map(num).join(', ') + ').x',
+    flower: () => 'sdFlower(q, ' + [p.radius, Math.round(p.count), p.open].map(num).join(', ') + ').x',
+    mushroom: () => 'sdMushroom(q, ' + [p.height, p.radius].map(num).join(', ') + ').x',
     mesh: () => (o.volume >= 0 ? 'sdMesh(iVolume' + o.volume + ', q / ' + num(p.size / 2) + ') * ' + num(p.size / 2) : 'sdBox(q, ' + v3([p.size / 2, p.size / 2, p.size / 2]) + ', 0.0)'),
   }[o.shape]();
-  return '(' + call + ') * oScale[' + i + ']';
 }
 
 // How an object's distance d joins best (the objects before it): see OPS.
@@ -339,8 +376,14 @@ function pattern(m, height) {
   }
 }
 
-function materialBranch(m, q, height = 2) {
-  const lines = ['vec3 q = ' + q + ';', 'col = ' + pattern(m, height) + ';', 'props = vec4(' + [m.reflect, m.shine, m.glow, 1].map(num).join(', ') + ');'];
+// For a parted shape: the GLSL for which part q is on (0 = color, 1 = color2), the same call as its distance.
+function partOf(o) {
+  return PARTED.includes(o.shape) ? shapeCall(o).replace(/\.x$/, '.y') : '';
+}
+
+function materialBranch(m, q, height = 2, part = '') {
+  const lines = ['vec3 q = ' + q + ';', 'col = ' + pattern(m, height) + ';',
+    ...(part ? ['col = mix(col, ' + rgb(m.color2) + ', ' + part + ');'] : []), 'props = vec4(' + [m.reflect, m.shine, m.glow, 1].map(num).join(', ') + ');'];
   if (m.glass > 0) lines.push('mGlass = ' + num(m.glass) + '; mIor = ' + num(m.ior) + ';');
   if (m.iridescent > 0) lines.push('mIri = ' + num(m.iridescent) + ';');
   if (m.bump > 0) lines.push('n = normalize(n + ' + num(m.bump * 0.6) + ' * bumpAt(q * ' + num(m.scale * 4) + '));');
@@ -494,6 +537,156 @@ vec3 repeatRing(vec3 q, float n, float radius) {
 float smin(float a, float b, float k) {
   float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
   return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// Building blocks and scenery (see SHAPES). The scenery ones return vec2(distance, part).
+mat2 rot2(float a) { float c = cos(a); float s = sin(a); return mat2(c, s, -s, c); }
+
+float sdCapsule(vec3 p, float r, float h) {
+  p.y -= clamp(p.y, -h, h);
+  return length(p) - r;
+}
+
+float sdEllipsoid(vec3 p, vec3 r) {
+  float k0 = length(p / r);
+  float k1 = length(p / (r * r));
+  return k0 * (k0 - 1.0) / max(k1, 1e-5);
+}
+
+float sdTube(vec3 p, float r, float t, float h) {
+  vec2 d = vec2(abs(length(p.xz) - r) - t * 0.5, abs(p.y) - h);
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+
+float sdArch(vec3 p, vec3 s, float t) {
+  float outer = sdBox(p - vec3(0.0, s.y * 0.5, 0.0), s * 0.5, 0.0);
+  float a = max(s.x * 0.5 - t, 0.01);
+  float yc = max(s.y - t - a, 0.0);
+  float hole = min(max(abs(p.x) - a, p.y - yc), length(vec2(p.x, p.y - yc)) - a);
+  return max(outer, -hole);
+}
+
+float sdStairs(vec3 p, vec3 s, float n) {
+  float bound = sdBox(p - vec3(0.0, s.y * 0.5, 0.0), s * 0.5, 0.0);
+  if (bound > 0.2) return bound;
+  float d = 1e5;
+  float sh = s.y / n;
+  float sd = s.z / n;
+  for (int i = 0; i < 32; i++) {
+    if (float(i) >= n) break;
+    float len = s.z - float(i) * sd;
+    d = min(d, sdBox(p - vec3(0.0, (float(i) + 0.5) * sh, -s.z * 0.5 + len * 0.5), vec3(s.x * 0.5, sh * 0.5, len * 0.5), 0.0));
+  }
+  return d;
+}
+
+float sdDome(vec3 p, float r, float t) {
+  return max(abs(length(p) - r + t * 0.5) - t * 0.5, -p.y);
+}
+
+vec2 sdColumn(vec3 p, float r, float h, float flutes) {
+  float a = atan(p.z, p.x);
+  float shaft = sdCylinder(p - vec3(0.0, h * 0.5, 0.0), r * (1.0 - 0.06 * (0.5 + 0.5 * cos(a * flutes))), h * 0.5) * 0.85;
+  float ends = min(sdBox(p - vec3(0.0, r * 0.25, 0.0), vec3(r * 1.35, r * 0.25, r * 1.35), r * 0.05),
+                   sdBox(p - vec3(0.0, h - r * 0.25, 0.0), vec3(r * 1.35, r * 0.25, r * 1.35), r * 0.05));
+  return ends < shaft ? vec2(ends, 1.0) : vec2(shaft, 0.0);
+}
+
+float sdSpire(vec3 p, float r, float h, float twist) {
+  float t = clamp(p.y / h, 0.0, 1.0);
+  p.xz = rot2(twist * t) * p.xz;
+  float w = r * (1.0 - t * 0.97);
+  vec2 q = abs(p.xz);
+  float side = max(q.x, q.y) - w;
+  float star = (q.x + q.y) * 0.7071 - w * 1.1;
+  return max(min(side, star), abs(p.y - h * 0.5) - h * 0.5) * 0.6;
+}
+
+vec2 sdTree(vec3 p, float h, float r, float seed) {
+  float bound = sdBox(p - vec3(0.0, h * 0.5, 0.0), vec3(r * 1.8, h * 0.5 + r * 0.3, r * 1.8), 0.0);
+  if (bound > 0.3) return vec2(bound, 0.0);
+  float tr = max(h * 0.05, 0.04);
+  float trunk = sdCapsule(p - vec3(0.0, (h - r) * 0.5, 0.0), tr, (h - r) * 0.5);
+  vec3 c = vec3(0.0, h - r, 0.0);
+  float blob = length(p - c) - r;
+  blob = smin(blob, length(p - c - vec3(r * 0.55, -r * 0.3, r * 0.2)) - r * 0.65, r * 0.3);
+  blob = smin(blob, length(p - c - vec3(-r * 0.45, -r * 0.25, -r * 0.35)) - r * 0.6, r * 0.3);
+  if (blob < r * 0.5) blob += (fbm(p * 2.5 / r + seed * 7.3) - 0.5) * r * 0.45;
+  blob *= 0.7;
+  return blob < trunk ? vec2(blob, 0.0) : vec2(trunk, 1.0);
+}
+
+vec2 sdPine(vec3 p, float h, float r) {
+  float bound = sdBox(p - vec3(0.0, h * 0.5, 0.0), vec3(r * 1.1, h * 0.55, r * 1.1), 0.0);
+  if (bound > 0.3) return vec2(bound, 0.0);
+  float trunk = sdCylinder(p - vec3(0.0, h * 0.15, 0.0), max(r * 0.12, 0.04), h * 0.15);
+  float leaves = 1e5;
+  for (int i = 0; i < 3; i++) {
+    float f = float(i);
+    float ch = h * (0.5 - f * 0.08);
+    float cy = h * 0.2 + f * h * 0.22 + ch * 0.5;
+    leaves = min(leaves, sdCone(p - vec3(0.0, cy, 0.0), ch * 0.5, r * (1.0 - f * 0.25)));
+  }
+  return leaves < trunk ? vec2(leaves, 0.0) : vec2(trunk, 1.0);
+}
+
+float sdRock(vec3 p, float s, float seed) {
+  float d = sdEllipsoid(p, s * vec3(0.55, 0.38, 0.48));
+  if (d > s * 0.4) return d;
+  return (d + (fbm(p * 1.8 / s + seed * 3.1) - 0.5) * s * 0.35) * 0.65;
+}
+
+vec2 sdCrystals(vec3 p, float s, float n, float seed) {
+  float bound = length(p - vec3(0.0, s * 0.4, 0.0)) - s * 1.1;
+  if (bound > 0.2) return vec2(bound, 0.0);
+  float best = 1e5;
+  float part = 0.0;
+  for (int i = 0; i < 32; i++) {
+    if (float(i) >= n) break;
+    float f = float(i) + seed * 13.0;
+    float yaw = hash(vec3(f, 1.0, 2.0)) * 6.2831;
+    float tilt = i == 0 ? 0.0 : 0.25 + hash(vec3(f, 3.0, 1.0)) * 0.6;
+    float len = s * (i == 0 ? 1.0 : 0.45 + hash(vec3(f, 5.0, 7.0)) * 0.5);
+    float w = len * 0.16;
+    vec3 q = p;
+    q.xz = rot2(yaw) * q.xz;
+    q.xy = rot2(tilt) * q.xy;
+    q.y -= len * 0.5;
+    vec3 a = abs(q);
+    float prism = max(max(a.x * 0.866 + a.z * 0.5, a.z) - w, a.y - len * 0.5);
+    float tip = (a.x * 0.866 + a.z * 0.5 + max(q.y - len * 0.25, 0.0) * 0.6) - w;
+    float d = max(prism, tip) * 0.8;
+    if (d < best) { best = d; part = step(len * 0.3, q.y); }
+  }
+  return vec2(best, part);
+}
+
+vec2 sdFlower(vec3 p, float r, float n, float open) {
+  float bound = length(p) - r * 1.15;
+  if (bound > 0.2) return vec2(bound, 0.0);
+  float heart = length(p - vec3(0.0, r * 0.18, 0.0)) - r * 0.22;
+  float petals = 1e5;
+  for (int layer = 0; layer < 2; layer++) {
+    float L = float(layer);
+    float sector = 6.2831853 / n;
+    float a = atan(p.z, p.x) + L * sector * 0.5;
+    a = mod(a + sector * 0.5, sector) - sector * 0.5;
+    float rr = length(p.xz);
+    vec3 q = vec3(rr * cos(a), p.y, rr * sin(a));
+    float len = r * (1.0 - L * 0.3);
+    float lift = mix(1.2, 0.25, open) + L * 0.35;
+    q.xy = rot2(-lift) * q.xy;
+    q.x -= len * 0.5;
+    petals = min(petals, sdEllipsoid(q, vec3(len * 0.5, len * 0.07, len * 0.2)) * 0.8);
+  }
+  return petals < heart ? vec2(petals, 0.0) : vec2(heart, 1.0);
+}
+
+vec2 sdMushroom(vec3 p, float h, float r) {
+  float stem = sdCapsule(p - vec3(0.0, h * 0.4, 0.0), r * 0.18, h * 0.4);
+  vec3 c = p - vec3(0.0, h * 0.8, 0.0);
+  float cap = max(sdEllipsoid(c, vec3(r, r * 0.55, r)), -c.y - r * 0.05);
+  return cap < stem ? vec2(cap, 0.0) : vec2(stem, 1.0);
 }
 
 // Terrain: ridged noise (mountains) or a shaped mask (the other styles) over a square of half-width size.
@@ -755,7 +948,7 @@ export function compile(input, options = {}) {
   const shadowMap = objects.some(clear)
     ? objects.map((o, i) => clear(o) ? '' : '  { vec3 q = ' + local(o, i) + ';\n    float d = ' + distance(o, i) + ';\n    ' + join(o, i) + ' }').filter(Boolean).join('\n')
     : null;
-  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o, i), o.shape === 'terrain' ? o.params.height : 2) + '\n  }').join('\n');
+  const materials = objects.map((o, i) => '  ' + (i ? 'else ' : '') + 'if (id == ' + i + ') {\n    ' + materialBranch(o.material, local(o, i), o.shape === 'terrain' ? o.params.height : 2, partOf(o)) + '\n  }').join('\n');
 
   const fragment = `// Made from a scene (the Scene tab). Building the scene again replaces this text.
 // Drag the picture to look around, scroll to move closer, double-click to put the camera back.
@@ -1012,6 +1205,7 @@ export function sceneFormat(example = null) {
     JSON.stringify({ ...DEFAULTS, objects: undefined }),
     'Colours are "#rrggbb". sun.azimuth is degrees around (0 = in front of the default camera, 90 = to its right), sun.elevation degrees above the horizon (low = sunset light, long shadows). haze.density 0 to 1 (0.002 to 0.05 looks natural; haze.color "" = the horizon colour). sky.clouds.amount 0 to 1. water covers everything below water.height. quality.steps 16 to 400 (raise to 200+ for terrain or far objects), quality.distance = how far rays go.',
     'objects is a list (at most 24) of {name, shape, position [x,y,z], rotation [x,y,z] degrees, scale, spin (degrees a second about y), material, and the shape\'s own keys}. Shapes with their keys and defaults: ' + shapes.join('; ') + '.',
+    'Building blocks: capsule, ellipsoid (size = full widths), tube (a hollow pipe), and, standing on their base (position y = the ground): arch (a doorway or bridge: size [width, height, depth], thickness = its sides), stairs (size [width, height, depth], count steps, climbing towards -z), dome (a hemisphere shell, open below: glass domes, observatories, igloos), column (fluted, count flutes, with base and capital), spire (a tapering twisted tower, twist degrees). Scenery, also standing on their base: tree (leafy, radius = crown), pine, rock (lumpy boulder, centred; sink it a little), crystals (a cluster, count shards), flower (a lotus or water lily: count petals, open 0 bud to 1 flat), mushroom. tree, pine, crystals, flower, mushroom and column have two parts: color is the main part (leaves, petals, cap, shaft, shards), color2 the other (trunk, heart, stem, base and capital, tips), with any pattern. Use repeat/ring to make forests, gardens, colonnades and rock fields from one object.',
     'terrain is mountains: size = half its width, centred on position, height = the peaks; place it behind other things (e.g. position [0,0,-15], size 14) or around them. mesh draws a bank object by its name in "mesh" (only names from the bank list), size = its largest width.',
     'material: ' + JSON.stringify(MATERIAL) + '. pattern is one of ' + PATTERNS.join(', ') + ' (color and color2 are its two colours; altitude = grass color, rock color2, snow on high flat parts; use it for terrain). scale = pattern size, reflect 0 to 1 (mirror), shine 1 to 256, glow 0 to 1 (light of its own), bump 0 to 1 (rough surface).',
     'material.glass 0 to 1 makes it see-through (glass, crystal balls, bubbles; ior 1 to 2.5 bends the view: 1.05 bubble, 1.5 glass, 2.4 diamond); material.iridescent 0 to 1 = a rainbow sheen that turns with the angle (CDs, soap bubbles, oil, beetles).',
