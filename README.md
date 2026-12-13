@@ -51,7 +51,7 @@ In a browser: `php -S 127.0.0.1:8190 -t public public/index.php` (saved things g
   editor, clouds, stars, rainbow, haze, ground, water and the 2D fractal show only while they're in the scene: add
   them from **Add to the world…**, take them out with their ×. Presets **Retro 3D (Bryce)** and **Modern studio** show
   the two ends; **Skyrealm (high fantasy)** uses nearly everything at once (terrain, castle cuts and rings, glass,
-  iridescence, all three 3D fractals, stars, rainbow, bloom); **Dome city (70s sci-fi)** is a paperback-cover garden
+  iridescence, all three 3D fractals, stars, rainbow, bloom); **Emerald city** is a glowing crystal city at the end of a yellow road through poppy fields; **Dome city (70s sci-fi)** is a paperback-cover garden
   city under a glass dome on an orange desert.
   Procedural shapes (no assets): capsule, ellipsoid, tube, arch, stairs, dome, column, spire, tree, pine, rock,
   crystals, flower, mushroom; the scenery ones colour a second part (trunk, stem, heart) with color2. Clear glass (glass ≥ 0.5) casts no shadow.
