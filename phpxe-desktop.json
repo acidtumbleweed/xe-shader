@@ -1,7 +1,7 @@
 {
     "id": "com.acidtumbleweed.xeshader",
     "name": "xe-shader",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "description": "A shader playground and scene studio: write GLSL, build ray-marched worlds with a visual editor, and render stills and videos.",
     "docroot": "public",
     "entry": "public/index.php",
